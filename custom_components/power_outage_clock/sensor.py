@@ -51,6 +51,13 @@ class PowerOutageClockSensor(
         super().__init__(coordinator)
         self._entry = entry
         self._attr_unique_id = f"power_outage_clock_{entry.entry_id}"
+        # Короткий стабільний entity_id. Без цього HA генерує його
+        # з імені пристрою — sensor.power_outage_clock_vinnitska_oblast_3_2_...,
+        # і картка за документованим sensor.power_outage_schedule його не бачить
+        # (сидить на «Завантаження...», бо stateObj не існує). Діє тільки
+        # для нових встановлень; уже створений сенсор треба перейменувати
+        # вручну в налаштуваннях сутності.
+        self._attr_suggested_object_id = "power_outage_schedule"
         region = str(get_config_value(entry, CONF_REGION, "vinnytsia"))
         group = str(get_config_value(entry, CONF_GROUP, "3.2"))
         label = REGIONS.get(region, {}).get("name", region)
