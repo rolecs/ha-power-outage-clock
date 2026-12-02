@@ -1,0 +1,163 @@
+# Годинник відключень для Home Assistant
+
+Один сенсор `sensor.power_outage_schedule` з розкладом відключень
+на сьогодні і завтра і картка-годинник, яка малює цей розклад
+круглим циферблатом: сьогодні — зовнішнє кільце, завтра — внутрішнє,
+риска «зараз» рухається щосекунди. Без окремого сервера, без HACS,
+без календарів, без e-svitlo.
+
+Джерела розкладу — публічні: GPV-дзеркала на GitHub і публічний
+API Yasno. Ключ і авторизація не потрібні — звичайний GET.
+
+Годинник натхненний пакетом
+[power-outage-schedule-card](https://github.com/strange-v/power-outage-schedule-card).
+
+## Встановлення (основний шлях — через магазин)
+
+1. У Home Assistant відкрийте **Налаштування → Магазин**
+   (`/marketplace/browse`) → **⋮ → Додати з посилання GitHub**
+   і вставте посилання на цей репозиторій.
+   Магазин прийме його як інтеграцію (категорія Integration,
+   файл `hacs.json` у корені) і встановить папку
+   `custom_components/power_outage_clock/`.
+2. Перезапустіть Home Assistant.
+3. **Налаштування → Пристрої та служби → Додати інтеграцію →
+   Power Outage Clock** і пройдіть майстер:
+   - область зі списку (пакет сам підставить її публічне джерело);
+   - черга (GPV) або група (Yasno), наприклад `3.2`;
+   - інтервал опитування (за замовчуванням 15 хвилин);
+   - опційно — своє джерело: URL і формат (`gpv` або `yasno`).
+4. Картка реєструється сама: інтеграція віддає свій JS
+   (`custom_components/power_outage_clock/frontend/`) і додає його
+   як ресурс Lovelace. Нічого вручну в ресурси додавати не треба.
+   Далі додайте картку на панель: **Додати картку →
+   Power Outage Schedule Clock**, сутність —
+   `sensor.power_outage_schedule`.
+5. Змінити область, чергу, інтервал або джерело можна без
+   перевстановлення: **Пристрої та служби → Power Outage Clock →
+   Налаштувати** (reconfigure) або **⋮ → Налаштування**
+   (options flow).
+
+
+## Ручне встановлення (запасний шлях)
+
+1. Скопіюйте папку `custom_components/power_outage_clock/`
+   у `config/custom_components/` вашого Home Assistant.
+2. Скопіюйте `www/power-outage-schedule-clock-card.js`
+   у `config/www/`.
+3. Додайте ресурс Lovelace вручну:
+   **Налаштування → Панелі → ⋮ → Ресурси → Додати ресурс**,
+   URL `/local/power-outage-schedule-clock-card.js`, тип — модуль.
+4. Перезапустіть Home Assistant і додайте інтеграцію, як у п. 3 вище.
+
+## Сенсор
+
+`sensor.power_outage_schedule` — один сенсор на запис. Стан — номер
+черги, наприклад `3.2 черга`. У сенсора є розклад на сьогодні
+і завтра, час останнього оновлення джерела і історія змін
+розкладу: по них картка малює годинник, а автоматизації
+дізнаються про зміни.
+
+При недоступному або застарілому (старше 2 днів) джерелі сенсор
+тримає останній добрий розклад і не гасне.
+
+Важливо знати:
+
+- Суцільні «світло є» на завтра у GPV до вечірньої публікації
+  означають «ще не опубліковано», а не гарантоване світло.
+  Завтра вважається відомим, тільки коли хоч одна черга має
+  відключення завтра або київська година ≥ 21:00.
+- День Yasno зі статусом `EmergencyShutdowns` трактується як
+  «планових відключень нема», а завтра з таким статусом —
+  як невідоме (щоб годинник не показував світло там, де його нема).
+- Ключ групи Дніпро CEK у Yasno може бути `"1001.1"`, а не `"1.1"` —
+  не підтверджено живим JSON; майстер налаштування покаже помилку
+  при невірному ключі.
+
+## Джерела по областях
+
+| Область | Джерело | Формат |
+|---|---|---|
+| Вінниця | [vn-progr/gpv-voe-vinnytsia](https://github.com/vn-progr/gpv-voe-vinnytsia) | GPV |
+| Київ | Yasno `regions/25/dsos/902` | Yasno |
+| Дніпро | Yasno DnEM `regions/3/dsos/301` | Yasno |
+| Дніпро (ЦЕК) | Yasno CEK `regions/3/dsos/303` | Yasno |
+| Київська обл. | [Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua) (`kyiv-region.json`) | GPV |
+| Дніпропетровська обл. | Baskerville42 (`dnipro.json`) | GPV |
+| Одеська обл. | Baskerville42 (`odesa.json`) | GPV |
+| Хмельницька обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Khmelnytskoblenerho.json`) | GPV |
+| Івано-Франківська обл. | yaroslav2901 (`Prykarpattiaoblenerho.json`) | GPV |
+| Закарпатська обл. | yaroslav2901 (`Zakarpattiaoblenerho.json`) | GPV |
+| Львівська обл. | yaroslav2901 (`Lvivoblenerho.json`) | GPV |
+| Тернопільська обл. | yaroslav2901 (`Ternopiloblenerho.json`) | GPV |
+| Чернігівська обл. | yaroslav2901 (`Chernihivoblenergo.json`) | GPV |
+| Запорізька обл. | yaroslav2901 (`Zaporizhzhiaoblenergo.json`) | GPV |
+| Житомирська обл. | yaroslav2901 (`Zhytomyroblenergo.json`) | GPV |
+| Полтавська обл. | yaroslav2901 (`Poltavaoblenergo.json`) | GPV |
+| Рівненська обл. | yaroslav2901 (`Rivneoblenergo.json`) | GPV |
+| Харківська обл. | yaroslav2901 (`Kharkivoblenerho.json`) | GPV |
+| Черкаська обл. | yaroslav2901 (`Cherkasyoblenergo.json`) | GPV |
+
+Вінниця — тільки vn-progr (дзеркало olnet93 давно не оновлюється).
+Для Дніпра CEK ключ групи уточнюється (див. обмеження вище).
+
+## Своє джерело
+
+Якщо вашого обленерго нема в списку або у вас своє дзеркало —
+в майстрі поставте галочку «Використати своє джерело» і введіть
+URL і формат. Дані мають бути в одному з двох форматів:
+
+**GPV-JSON** (як у GitHub-дзеркал). Ключі годин — 1-based:
+`"1"` = 00:00–01:00. Статуси: `yes` (світло є), `no`
+(відключення), `first` (нема перші 30 хв години), `second`
+(нема другі 30 хв), `maybe`, `mfirst`, `msecond` (можливі).
+
+```json
+{
+  "fact": {
+    "update": "02.12.2026 14:42",
+    "today": 1796162400,
+    "data": {
+      "1796162400": {
+        "GPV3.2": {"1": "yes", "7": "no", "8": "no", "13": "no", "14": "first"}
+      }
+    }
+  }
+}
+```
+
+**Yasno API** — відповідь ендпоінта
+`app.yasno.ua/api/blackout-service/public/shutdowns/regions/<id>/dsos/<id>/planned-outages`:
+об'єкт за ключем групи (`"1.1"`), з `today`/`tomorrow`
+(`date`, `status`, `slots`: `start`/`end` у хвилинах від початку
+доби, `type`: `Definite` / `NotPlanned` / інші) і `updatedOn`.
+Приклад — у `tests/samples/yasno-dnipro.json`.
+
+## Картка
+
+`power-outage-schedule-clock-card.js` — тільки режим entity
+(`entity: sensor.power_outage_schedule`). Налаштування картки
+у v1 — через YAML:
+
+```yaml
+type: custom:power-outage-schedule-clock-card
+entity: sensor.power_outage_schedule
+```
+
+Приклад — у `examples/lovelace-card.yaml`.
+
+## Сповіщення
+
+- Блюпринт: `blueprints/automation/power_outage_clock/notify.yaml` —
+  при зміні розкладу (`diff`) або появі графіка на завтра (`appeared`)
+  шле в Telegram і пушем у застосунок ХА. Імпорт:
+  **Налаштування → Автоматизації та сцени → Блюпринти →
+  Імпортувати блюпринт**.
+- Готові автоматизації без блюпринта: `examples/notify-automations.yaml`.
+- Бінарний сенсор «Електропостачання»: `examples/electricity-binary-sensor.yaml`.
+
+Тексти сповіщень — українською. На першому запуску і після
+рестарту сповіщення не приходять — пакет ще не бачив попереднього
+розкладу.
+
+Ліцензія — MIT.

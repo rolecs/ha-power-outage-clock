@@ -1,0 +1,30 @@
+# Бінарний сенсор «Електропостачання» — чи є світло зараз.
+#
+# Читає атрибут data сенсора sensor.power_outage_schedule
+# (поточний день, слот поточної години) і вмикається, коли статус
+# слота — available. Можливе відключення (possible_disconnection)
+# рахується як «немає світла» — консервативно, щоб автоматизації
+# не сподівались на світло, якого може не бути.
+#
+# Додати в configuration.yaml (розділ template:) або через
+# Налаштування → Пристрої та служби → Помічники → Шаблон.
+
+template:
+  - binary_sensor:
+      - name: "Електропостачання"
+        unique_id: power_outage_clock_electricity
+        state: >
+          {% set data = state_attr('sensor.power_outage_schedule', 'data') %}
+          {% if data is none or data.days is not defined %}
+            true
+          {% else %}
+            {% set day = data.days | selectattr('type', 'eq', 'current') | first %}
+            {% set slot = day.schedule[now().hour] %}
+            {{ slot.status == 'available' }}
+          {% endif %}
+        icon: >
+          {% if is_state('binary_sensor.elektropostachannia', 'on') %}
+            mdi:power-plug
+          {% else %}
+            mdi:power-plug-off
+          {% endif %}

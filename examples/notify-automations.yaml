@@ -1,0 +1,82 @@
+# Приклади автоматизацій сповіщень (без блюпринта).
+#
+# Підставте свої служби сповіщень:
+# - notify.telegram — служба Telegram (налаштовується в configuration.yaml);
+# - notify.mobile_app_<пристрій> — пуш у застосунок Home Assistant.
+#
+# Тригери — атрибути сенсора sensor.power_outage_schedule:
+# - diff — список змін розкладу проти попереднього опитування;
+# - appeared — поява відключень на завтра, яких раніше не було.
+# На першому запуску і після рестарту ХА diff/appeared порожні,
+# тож сповіщення не прийдуть.
+#
+# Якщо зручніше — імпортуйте блюпринт
+# blueprints/automation/power_outage_clock/notify.yaml
+# (Налаштування → Автоматизації та сцени → Блюпринти → Імпортувати блюпринт).
+
+automation:
+  - id: power_outage_clock_notify_diff
+    alias: "Відключення: зміна розкладу"
+    description: "Сповістити в Telegram і застосунок ХА, коли розклад змінився."
+    trigger:
+      - platform: template
+        value_template: "{{ (state_attr('sensor.power_outage_schedule', 'diff') or []) | length > 0 }}"
+    action:
+      - service: notify.telegram
+        data:
+          message: |
+            {%- set lines = [] -%}
+            {%- for group in state_attr('sensor.power_outage_schedule', 'diff') -%}
+              {%- set parts = [] -%}
+              {%- for ch in group.changes -%}
+                {%- set _ = parts.append(ch.period ~ ': ' ~ ch.old ~ ' → ' ~ ch.new) -%}
+              {%- endfor -%}
+              {%- set _ = lines.append('Зміни розкладу (' ~ group.label ~ '): ' ~ parts | join(', ')) -%}
+            {%- endfor -%}
+            {{ lines | join('\n') }}
+      - service: notify.mobile_app_iphone
+        data:
+          message: |
+            {%- set lines = [] -%}
+            {%- for group in state_attr('sensor.power_outage_schedule', 'diff') -%}
+              {%- set parts = [] -%}
+              {%- for ch in group.changes -%}
+                {%- set _ = parts.append(ch.period ~ ': ' ~ ch.old ~ ' → ' ~ ch.new) -%}
+              {%- endfor -%}
+              {%- set _ = lines.append('Зміни розкладу (' ~ group.label ~ '): ' ~ parts | join(', ')) -%}
+            {%- endfor -%}
+            {{ lines | join('\n') }}
+    mode: single
+
+  - id: power_outage_clock_notify_appeared
+    alias: "Відключення: з'явився графік на завтра"
+    description: "Сповістити, коли на завтра з'явились відключення."
+    trigger:
+      - platform: template
+        value_template: "{{ (state_attr('sensor.power_outage_schedule', 'appeared') or []) | length > 0 }}"
+    action:
+      - service: notify.telegram
+        data:
+          message: |
+            {%- set lines = [] -%}
+            {%- for day in state_attr('sensor.power_outage_schedule', 'appeared') -%}
+              {%- set parts = [] -%}
+              {%- for iv in day.intervals -%}
+                {%- set _ = parts.append(iv.period) -%}
+              {%- endfor -%}
+              {%- set _ = lines.append('Зʼявився графік на завтра (' ~ day.label ~ '): відключення ' ~ parts | join(', ')) -%}
+            {%- endfor -%}
+            {{ lines | join('\n') }}
+      - service: notify.mobile_app_iphone
+        data:
+          message: |
+            {%- set lines = [] -%}
+            {%- for day in state_attr('sensor.power_outage_schedule', 'appeared') -%}
+              {%- set parts = [] -%}
+              {%- for iv in day.intervals -%}
+                {%- set _ = parts.append(iv.period) -%}
+              {%- endfor -%}
+              {%- set _ = lines.append('Зʼявився графік на завтра (' ~ day.label ~ '): відключення ' ~ parts | join(', ')) -%}
+            {%- endfor -%}
+            {{ lines | join('\n') }}
+    mode: single
