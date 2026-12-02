@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from datetime import datetime, timedelta
 from typing import Any
@@ -72,9 +73,15 @@ async def async_fetch_schedule(
         async with asyncio.timeout(60):
             async with session.get(url) as response:
                 response.raise_for_status()
-                doc = await response.json()
+                text = await response.text()
     except (aiohttp.ClientError, asyncio.TimeoutError) as err:
         raise UpdateFailed(f"Не вдалося отримати розклад з {url}: {err}") from err
+    # GitHub віддає raw-JSON з Content-Type: text/plain, а aiohttp
+    # response.json() такий тип відхиляє — тому розбираємо текст самі.
+    try:
+        doc = json.loads(text)
+    except ValueError as err:
+        raise UpdateFailed(f"Джерело повернуло не JSON: {err}") from err
     try:
         if fmt == FORMAT_GPV:
             return parse_gpv(doc, group)
