@@ -3,8 +3,7 @@
 One sensor, `sensor.power_outage_schedule`, with the power outage
 schedule for today and tomorrow, and a clock card that draws it as
 a round dial: today is the outer ring, tomorrow the inner one, and
-a "now" marker moves every second. No separate server, no HACS,
-no calendars, no e-svitlo.
+a "now" marker moves every second.
 
 Schedule sources are public: GPV mirrors on GitHub and the public
 Yasno API. No key or authorization needed — a plain GET.
@@ -12,22 +11,21 @@ Yasno API. No key or authorization needed — a plain GET.
 The clock is inspired by
 [power-outage-schedule-card](https://github.com/strange-v/power-outage-schedule-card).
 
+![Power Outage Clock](images/power-outage-schedule-clock-card-image.png)
+
 ## Installation (via the Marketplace)
 
 1. In Home Assistant open **Settings → Marketplace**
    (`/marketplace/browse`) → **⋮ → Add from GitHub link** and paste
-   the link to this repository. The Marketplace accepts it as an
-   integration (category Integration, `hacs.json` at the root) and
-   installs `custom_components/power_outage_clock/`.
+   the link to this repository.
 2. Restart Home Assistant.
 3. **Settings → Devices & services → Add integration →
    Power Outage Clock** and follow the wizard: region (the
    integration picks its public source automatically), queue (GPV)
    or group (Yasno), e.g. `3.2`, poll interval (default 15 minutes),
    optionally your own source (URL + format `gpv` or `yasno`).
-4. The card registers itself: the integration serves its JS from
-   `custom_components/power_outage_clock/frontend/` and adds it as
-   a Lovelace resource. Then add the card to a dashboard:
+4. The card registers itself — nothing to add to resources
+   manually. Then add the card to a dashboard:
    **Add card → Power Outage Schedule Clock**, entity
    `sensor.power_outage_schedule`.
 5. Change region, queue, interval or source without reinstalling:
@@ -71,10 +69,11 @@ Good to know:
 
 ## Regions and sources
 
-19 regions: Vinnytsia — vn-progr only;
-Kyiv and Dnipro — Yasno API; the rest — GPV GitHub mirrors
-(Baskerville42, yaroslav2901). See the full table in `README.md`
-(Ukrainian version).
+19 regions: Vinnytsia — [vn-progr](https://github.com/vn-progr/gpv-voe-vinnytsia) only;
+Kyiv and Dnipro — [Yasno API](https://yasno.ua); the rest — GPV GitHub mirrors
+([Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua),
+[yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA)).
+See the full table in `README.md` (Ukrainian version).
 
 ## Own source
 

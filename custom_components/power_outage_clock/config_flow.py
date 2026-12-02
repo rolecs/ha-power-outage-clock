@@ -152,7 +152,7 @@ class PowerOutageClockOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Показати форму налаштувань або зберегти її."""
-        entry = self.config_entry
+        entry = self._config_entry
         defaults = {
             key: get_config_value(entry, key, default)
             for key, default in (

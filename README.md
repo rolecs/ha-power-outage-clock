@@ -3,8 +3,7 @@
 Один сенсор `sensor.power_outage_schedule` з розкладом відключень
 на сьогодні і завтра і картка-годинник, яка малює цей розклад
 круглим циферблатом: сьогодні — зовнішнє кільце, завтра — внутрішнє,
-риска «зараз» рухається щосекунди. Без окремого сервера, без HACS,
-без календарів, без e-svitlo.
+риска «зараз» рухається щосекунди.
 
 Джерела розкладу — публічні: GPV-дзеркала на GitHub і публічний
 API Yasno. Ключ і авторизація не потрібні — звичайний GET.
@@ -12,14 +11,13 @@ API Yasno. Ключ і авторизація не потрібні — звич
 Годинник натхненний пакетом
 [power-outage-schedule-card](https://github.com/strange-v/power-outage-schedule-card).
 
+![Годинник відключень](images/power-outage-schedule-clock-card-image.png)
+
 ## Встановлення (основний шлях — через магазин)
 
 1. У Home Assistant відкрийте **Налаштування → Магазин**
    (`/marketplace/browse`) → **⋮ → Додати з посилання GitHub**
    і вставте посилання на цей репозиторій.
-   Магазин прийме його як інтеграцію (категорія Integration,
-   файл `hacs.json` у корені) і встановить папку
-   `custom_components/power_outage_clock/`.
 2. Перезапустіть Home Assistant.
 3. **Налаштування → Пристрої та служби → Додати інтеграцію →
    Power Outage Clock** і пройдіть майстер:
@@ -27,10 +25,8 @@ API Yasno. Ключ і авторизація не потрібні — звич
    - черга (GPV) або група (Yasno), наприклад `3.2`;
    - інтервал опитування (за замовчуванням 15 хвилин);
    - опційно — своє джерело: URL і формат (`gpv` або `yasno`).
-4. Картка реєструється сама: інтеграція віддає свій JS
-   (`custom_components/power_outage_clock/frontend/`) і додає його
-   як ресурс Lovelace. Нічого вручну в ресурси додавати не треба.
-   Далі додайте картку на панель: **Додати картку →
+4. Картка додасться сама — нічого вручну в ресурси додавати не
+   треба. Далі додайте картку на панель: **Додати картку →
    Power Outage Schedule Clock**, сутність —
    `sensor.power_outage_schedule`.
 5. Змінити область, чергу, інтервал або джерело можна без
@@ -79,27 +75,24 @@ API Yasno. Ключ і авторизація не потрібні — звич
 | Область | Джерело | Формат |
 |---|---|---|
 | Вінниця | [vn-progr/gpv-voe-vinnytsia](https://github.com/vn-progr/gpv-voe-vinnytsia) | GPV |
-| Київ | Yasno `regions/25/dsos/902` | Yasno |
-| Дніпро | Yasno DnEM `regions/3/dsos/301` | Yasno |
-| Дніпро (ЦЕК) | Yasno CEK `regions/3/dsos/303` | Yasno |
+| Київ | [Yasno](https://yasno.ua) `regions/25/dsos/902` | Yasno |
+| Дніпро | [Yasno DnEM](https://yasno.ua) `regions/3/dsos/301` | Yasno |
+| Дніпро (ЦЕК) | [Yasno CEK](https://yasno.ua) `regions/3/dsos/303` | Yasno |
 | Київська обл. | [Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua) (`kyiv-region.json`) | GPV |
-| Дніпропетровська обл. | Baskerville42 (`dnipro.json`) | GPV |
-| Одеська обл. | Baskerville42 (`odesa.json`) | GPV |
+| Дніпропетровська обл. | [Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua) (`dnipro.json`) | GPV |
+| Одеська обл. | [Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua) (`odesa.json`) | GPV |
 | Хмельницька обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Khmelnytskoblenerho.json`) | GPV |
-| Івано-Франківська обл. | yaroslav2901 (`Prykarpattiaoblenerho.json`) | GPV |
-| Закарпатська обл. | yaroslav2901 (`Zakarpattiaoblenerho.json`) | GPV |
-| Львівська обл. | yaroslav2901 (`Lvivoblenerho.json`) | GPV |
-| Тернопільська обл. | yaroslav2901 (`Ternopiloblenerho.json`) | GPV |
-| Чернігівська обл. | yaroslav2901 (`Chernihivoblenergo.json`) | GPV |
-| Запорізька обл. | yaroslav2901 (`Zaporizhzhiaoblenergo.json`) | GPV |
-| Житомирська обл. | yaroslav2901 (`Zhytomyroblenergo.json`) | GPV |
-| Полтавська обл. | yaroslav2901 (`Poltavaoblenergo.json`) | GPV |
-| Рівненська обл. | yaroslav2901 (`Rivneoblenergo.json`) | GPV |
-| Харківська обл. | yaroslav2901 (`Kharkivoblenerho.json`) | GPV |
-| Черкаська обл. | yaroslav2901 (`Cherkasyoblenergo.json`) | GPV |
-
-Вінниця — тільки vn-progr (дзеркало olnet93 давно не оновлюється).
-Для Дніпра CEK ключ групи уточнюється (див. обмеження вище).
+| Івано-Франківська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Prykarpattiaoblenerho.json`) | GPV |
+| Закарпатська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Zakarpattiaoblenerho.json`) | GPV |
+| Львівська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Lvivoblenerho.json`) | GPV |
+| Тернопільська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Ternopiloblenerho.json`) | GPV |
+| Чернігівська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Chernihivoblenergo.json`) | GPV |
+| Запорізька обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Zaporizhzhiaoblenergo.json`) | GPV |
+| Житомирська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Zhytomyroblenergo.json`) | GPV |
+| Полтавська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Poltavaoblenergo.json`) | GPV |
+| Рівненська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Rivneoblenergo.json`) | GPV |
+| Харківська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Kharkivoblenerho.json`) | GPV |
+| Черкаська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Cherkasyoblenergo.json`) | GPV |
 
 ## Своє джерело
 
