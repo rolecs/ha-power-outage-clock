@@ -799,10 +799,43 @@ if (!customElements.get('power-outage-clock-card')) {
   customElements.define('power-outage-clock-card', PowerOutageScheduleClockCard);
 }
 
-// Optional: Editor for configuration
+// Editor for configuration: an entity picker (sensors only), so the
+// user can pick which queue's sensor this clock shows, e.g. the
+// second entry's sensor.power_outage_schedule_2.
 class PowerOutageScheduleClockCardEditor extends HTMLElement {
   setConfig(config) {
     this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    if (!this._picker) {
+      const picker = document.createElement('ha-entity-picker');
+      picker.label = 'Сутність';
+      picker.includeDomains = ['sensor'];
+      picker.addEventListener('value-changed', (ev) => {
+        const entity = ev.detail.value;
+        if (!entity || entity === this._config.entity) return;
+        this._config = { ...this._config, entity };
+        this.dispatchEvent(
+          new CustomEvent('config-changed', {
+            detail: { config: this._config },
+            bubbles: true,
+            composed: true,
+          })
+        );
+      });
+      this.appendChild(picker);
+      this._picker = picker;
+    }
+    this._picker.hass = this._hass;
+    this._picker.value = this._config.entity || '';
   }
 }
 

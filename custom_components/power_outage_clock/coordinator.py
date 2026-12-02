@@ -59,7 +59,7 @@ STALE_AFTER = timedelta(days=2)
 def get_config_value(
     entry: ConfigEntry, key: str, default: Any = None
 ) -> Any:
-    """Значення налаштування: options перебивають data (як у ha-yasno-outages)."""
+    """Значення налаштування: options перебивають data."""
     return entry.options.get(key, entry.data.get(key, default))
 
 

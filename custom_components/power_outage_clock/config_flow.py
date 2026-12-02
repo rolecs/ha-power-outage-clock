@@ -153,7 +153,12 @@ class PowerOutageClockOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Показати форму налаштувань або зберегти її."""
-        entry = self._config_entry
+        # У HA 2026.11 у OptionsFlow нема атрибута _config_entry
+        # (він був тільки у застарілого OptionsFlowWithConfigEntry) —
+        # запис доступний тільки через властивість config_entry.
+        # Звернення до self._config_entry давало AttributeError і
+        # 500 при відкритті «Налаштувати».
+        entry = self.config_entry
         defaults = {
             key: get_config_value(entry, key, default)
             for key, default in (
