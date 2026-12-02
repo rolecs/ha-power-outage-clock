@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.1 — 2026-12-02
+
+- Виправлено завантаження інтеграції («Invalid handler specified»):
+  `frontend/__init__.py` імпортував `from .const` замість `from ..const`;
+  OptionsFlow — `self._config_entry` замість `self.config_entry` (HA 2026.11).
+- При невдалій перевірці джерела справжня причина тепер пишеться
+  в журнал Home Assistant.
+- Тексти майстра налаштування і README переписано простіше:
+  без згадок ha-svitlo-yeah і без слів про сенсори у вступі;
+  скріншот годинника — після першого речення, по центру.
+
 ## v0.1.0 — 2026-12-02
 
 Перша робоча версія — Python custom integration замість YAML-пакета.

@@ -73,6 +73,7 @@ async def _async_check_source(
     try:
         await async_fetch_schedule(hass, url, fmt, group)
     except UpdateFailed as err:
+        _LOGGER.warning("Перевірка джерела %s не вдалася: %s", url, err)
         message = str(err)
         if "not listed" in message:
             return "unknown_group"

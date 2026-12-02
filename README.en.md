@@ -1,17 +1,18 @@
 # Power Outage Clock for Home Assistant
 
-One sensor, `sensor.power_outage_schedule`, with the power outage
-schedule for today and tomorrow, and a clock card that draws it as
-a round dial: today is the outer ring, tomorrow the inner one, and
+Power Outage Clock shows when the power will be on and off, as a
+round dial: today is the outer ring, tomorrow the inner one, and
 a "now" marker moves every second.
+
+<p align="center">
+  <img src="images/power-outage-schedule-clock-card-image.png" alt="Power Outage Clock" width="320">
+</p>
 
 Schedule sources are public: GPV mirrors on GitHub and the public
 Yasno API. No key or authorization needed — a plain GET.
 
 The clock is inspired by
 [power-outage-schedule-card](https://github.com/strange-v/power-outage-schedule-card).
-
-![Power Outage Clock](images/power-outage-schedule-clock-card-image.png)
 
 ## Installation (via the Marketplace)
 
@@ -25,9 +26,9 @@ The clock is inspired by
    or group (Yasno), e.g. `3.2`, poll interval (default 15 minutes),
    optionally your own source (URL + format `gpv` or `yasno`).
 4. The card registers itself — nothing to add to resources
-   manually. Then add the card to a dashboard:
-   **Add card → Power Outage Schedule Clock**, entity
-   `sensor.power_outage_schedule`.
+   manually. Then on a dashboard press **⋮ → Edit dashboard →
+   Add card → Power Outage Schedule Clock** and pick the
+   `sensor.power_outage_schedule` entity.
 5. Change region, queue, interval or source without reinstalling:
    **Devices & services → Power Outage Clock → Configure**
    (reconfigure) or **⋮ → Settings** (options flow).
