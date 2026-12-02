@@ -134,7 +134,7 @@ URL і формат. Дані мають бути в одному з двох ф
 у v1 — через YAML:
 
 ```yaml
-type: custom:power-outage-schedule-clock-card
+type: custom:power-outage-clock-card
 entity: sensor.power_outage_schedule
 ```
 

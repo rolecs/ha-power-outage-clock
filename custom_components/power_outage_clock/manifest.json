@@ -1,1 +1,1 @@
-{"codeowners":[],"config_flow":true,"dependencies":["frontend","http"],"domain":"power_outage_clock","iot_class":"cloud_polling","min_hass_version":"2024.8.0","name":"Power Outage Clock","version":"0.1.2"}
+{"codeowners":[],"config_flow":true,"dependencies":["frontend","http"],"domain":"power_outage_clock","iot_class":"cloud_polling","min_hass_version":"2024.8.0","name":"Power Outage Clock","version":"0.1.4"}

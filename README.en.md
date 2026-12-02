@@ -99,7 +99,7 @@ and a format. Data must be in one of the two formats:
 YAML-based:
 
 ```yaml
-type: custom:power-outage-schedule-clock-card
+type: custom:power-outage-clock-card
 entity: sensor.power_outage_schedule
 ```
 

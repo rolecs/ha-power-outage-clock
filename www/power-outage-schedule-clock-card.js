@@ -791,7 +791,7 @@ class PowerOutageScheduleClockCard extends HTMLElement {
   }
 
   static getConfigElement() {
-    return document.createElement('power-outage-schedule-clock-card-editor');
+    return document.createElement('power-outage-clock-card-editor');
   }
 
   static getStubConfig() {
@@ -799,7 +799,9 @@ class PowerOutageScheduleClockCard extends HTMLElement {
   }
 }
 
-customElements.define('power-outage-schedule-clock-card', PowerOutageScheduleClockCard);
+if (!customElements.get('power-outage-clock-card')) {
+  customElements.define('power-outage-clock-card', PowerOutageScheduleClockCard);
+}
 
 // Optional: Editor for configuration
 class PowerOutageScheduleClockCardEditor extends HTMLElement {
@@ -808,10 +810,14 @@ class PowerOutageScheduleClockCardEditor extends HTMLElement {
   }
 }
 
-customElements.define('power-outage-schedule-clock-card-editor', PowerOutageScheduleClockCardEditor);
+if (!customElements.get('power-outage-clock-card-editor')) {
+  customElements.define('power-outage-clock-card-editor', PowerOutageScheduleClockCardEditor);
+}
 window.customCards = window.customCards || [];
-window.customCards.push({
-  type: 'power-outage-schedule-clock-card',
-  name: 'Power Outage Schedule Clock',
-  description: 'Clock (round dial) with the power outage schedule for today and tomorrow.',
-});
+if (!window.customCards.some((c) => c.type === 'power-outage-clock-card')) {
+  window.customCards.push({
+    type: 'power-outage-clock-card',
+    name: 'Power Outage Schedule Clock',
+    description: 'Clock (round dial) with the power outage schedule for today and tomorrow.',
+  });
+}
