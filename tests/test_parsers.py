@@ -78,7 +78,7 @@ def test_const():
     )
     check(
         "const: версія з manifest.json",
-        INTEGRATION_VERSION == "0.1.0",
+        INTEGRATION_VERSION == "0.1.6",
         INTEGRATION_VERSION,
     )
 
@@ -115,7 +115,12 @@ def test_gpv():
     return parsed, slivers
 
 
-def test_gpv_second_run(prev, prev_slivers):
+def test_gpv_second_run(prev=None, prev_slivers=None):
+    # Другий прогін будується на першому. Під pytest аргументів нема —
+    # беремо результат першого прогону напряму (фікстур у файлі нема,
+    # і pytest падав з помилкою); main() передає їх явно.
+    if prev is None:
+        prev, prev_slivers = test_gpv()
     doc = load("gpv-vinnytsia.json")
     # Зміна 1: година "14" (13:00–14:00) first -> no (відключення до 14:00).
     doc["fact"]["data"]["1796162400"]["GPV3.2"]["14"] = "no"

@@ -3,13 +3,9 @@
 Чистий Python, без залежностей від Home Assistant, — щоб розбірники
 можна було тестувати окремо (див. tests/test_parsers.py).
 
-Семантика GPV, підтверджена чотирма незалежними місцями:
-- ha-svitlo-yeah, api/dtek/base.py (_parse_group_hours): "second"
-  починає відключення о :30, "first" закінчує його о :30;
+Семантика GPV, підтверджена двома незалежними місцями:
 - vn-progr, scripts/parser.py (intervals_to_slots): початок о :30 і
   пізніше -> "second", кінець о :30 і раніше -> "first";
-- сервер відключень v3.4.21, lib/render.js: "first" -> off перші пів години,
-  "second" -> off другі пів години;
 - живий приклад 02.12.2026, Вінниця 3.2: "13":"no", "14":"first" дають
   відключення 12:00–13:30, "7":"no", "8":"no" — 06:00–08:00.
 Отже: "first" — нема світла перші 30 хв години, "second" — другі 30 хв.
@@ -69,7 +65,7 @@ def kyiv_midnight_ts(moment: datetime) -> int:
 
 
 def day_label(ts: int) -> str:
-    """Підпис дня, як у v3.4.21: 'ср 02.12'."""
+    """Підпис дня: 'ср 02.12'."""
     dt = datetime.fromtimestamp(ts, tz=KYIV)
     return f"{WEEKDAYS_UA[dt.weekday()]} {dt.strftime('%d.%m')}"
 
@@ -148,7 +144,7 @@ def _days_from_halves(
 def stats_for_days(days: list[dict]) -> list[dict]:
     """Статистика по днях: кількість годинних слотів кожного статусу.
 
-    Півгодина рахується як 1 слот — так само, як у v3.4.21.
+    Півгодина рахується як 1 слот.
     """
     out = []
     for day in days:
@@ -342,7 +338,7 @@ def _slot_period(slot: dict) -> str:
 
 
 def compute_diff(old_days: list[dict], new_days: list[dict]) -> list[dict]:
-    """Зміни нового розкладу проти попереднього — як у v3.4.21.
+    """Зміни нового розкладу проти попереднього.
 
     Поява відключень на завтра сюди не входить — вона йде в appeared.
     """

@@ -1,13 +1,10 @@
 """Сенсор розкладу відключень: один сенсор на запис.
 
-sensor.power_outage_schedule — той самий контракт, що й у
-sensor.voe_api з ланцюжка power_outages v3.4.21, тільки під новим
-іменем: стан "<черга> черга", атрибути data (days: 24 годинні слоти),
-stats, lastUpdate, queue, source, tomorrowKnown, testMode, slivers
-(JSON-рядок), diff, appeared. Тому картка-годинник і автоматизації
-EcoFlow, які читали voe_api, працюють без змін — міняється тільки
-ім'я сутності. tomorrowKnown/testMode — рядки "true"/"false", як
-і було: шаблони порівнюють їх рядком.
+sensor.power_outage_schedule — стан "<черга> черга", атрибути data
+(days: 24 годинні слоти), stats, lastUpdate, queue, source,
+tomorrowKnown, testMode, slivers (JSON-рядок), diff, appeared.
+tomorrowKnown/testMode — рядки "true"/"false": шаблони порівнюють
+їх рядком.
 """
 
 from __future__ import annotations
@@ -18,6 +15,7 @@ from typing import Any
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -51,13 +49,15 @@ class PowerOutageClockSensor(
         super().__init__(coordinator)
         self._entry = entry
         self._attr_unique_id = f"power_outage_clock_{entry.entry_id}"
-        # Короткий стабільний entity_id. Без цього HA генерує його
-        # з імені пристрою — sensor.power_outage_clock_vinnitska_oblast_3_2_...,
-        # і картка за документованим sensor.power_outage_schedule його не бачить
-        # (сидить на «Завантаження...», бо stateObj не існує). Діє тільки
-        # для нових встановлень; уже створений сенсор треба перейменувати
-        # вручну в налаштуваннях сутності.
-        self._attr_suggested_object_id = "power_outage_schedule"
+        # Стабільний короткий entity_id. HA 2026.11 не читає
+        # _attr_suggested_object_id: властивість suggested_object_id
+        # рахується з імені сутності і стає object_id_base, а він
+        # отримує префікс імені пристрою (звідси довге
+        # sensor.power_outage_clock_vinnitska_oblast_3_2_...). А от
+        # entity_id, заданий самою сутністю, платформа бере як
+        # підказку і не префіксує (entity_platform.py,
+        # internal_integration_suggested_object_id).
+        self.entity_id = "sensor.power_outage_schedule"
         region = str(get_config_value(entry, CONF_REGION, "vinnytsia"))
         group = str(get_config_value(entry, CONF_GROUP, "3.2"))
         label = REGIONS.get(region, {}).get("name", region)
@@ -68,9 +68,34 @@ class PowerOutageClockSensor(
             model="GPV / Yasno schedule",
         )
 
+    async def async_added_to_hass(self) -> None:
+        """Перейменувати сенсор у коротке ім'я, якщо він створений раніше з довгим.
+
+        Сутності, зареєстровані до цього виправлення, лишилися під
+        згенерованим ім'ям sensor.power_outage_clock_*_power_outage_schedule:
+        реєстр сам entity_id не міняє. Перейменовуємо тільки такі —
+        власне перейменування користувача не чіпаємо.
+        """
+        await super().async_added_to_hass()
+        if self.entity_id == "sensor.power_outage_schedule":
+            return
+        if not (
+            self.entity_id.startswith("sensor.power_outage_clock_")
+            and self.entity_id.endswith("_power_outage_schedule")
+        ):
+            return
+        registry = er.async_get(self.hass)
+        try:
+            registry.async_update_entity(
+                self.entity_id, new_entity_id="sensor.power_outage_schedule"
+            )
+        except ValueError:
+            # Ім'я зайняте (наприклад, друга область) — лишаємо як є.
+            pass
+
     @property
     def native_value(self) -> str:
-        """Стан: '<черга> черга', як у sensor.voe_api."""
+        """Стан: '<черга> черга'."""
         data = self.coordinator.data
         if data is None:
             return "—"
@@ -87,7 +112,7 @@ class PowerOutageClockSensor(
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Атрибути сенсора — контракт v3.4.21."""
+        """Атрибути сенсора."""
         data = self.coordinator.data
         if data is None:
             return {}

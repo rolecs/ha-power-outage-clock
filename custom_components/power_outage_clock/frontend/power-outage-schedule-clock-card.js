@@ -3,8 +3,6 @@
 // Покладіть файл у <config>/www/power-outage-schedule-clock-card.js
 // і додайте ресурс /local/power-outage-schedule-clock-card.js (JavaScript module).
 // Режим роботи — тільки entity (sensor.power_outage_schedule).
-// Походить від картки з проєкту power_outages (v3.4.21); режим прямого
-// запиту до сервера прибрано — тільки entity.
 
 class PowerOutageScheduleClockCard extends HTMLElement {
   constructor() {
@@ -107,9 +105,9 @@ class PowerOutageScheduleClockCard extends HTMLElement {
         color: #ffffff;
       }
       .sector, .hour-label { transition: filter 0.3s ease, opacity 0.3s ease, fill 0.5s; }
-      /* v3.4.12: минулі години — точні кольори за статусом і темою
-         (як theme.pastColors на сервері). CSS fill перебиває атрибут
-         fill сектора; brightness-фільтр прибрано.
+      /* Минулі години — точні кольори за статусом і темою.
+         CSS fill перебиває атрибут fill сектора;
+         brightness-фільтр прибрано.
          Клин минулої частини поточної години (overlay) не чіпаємо. */
       .past.st-on { fill: #C8F0D7; }
       .past.st-off { fill: #FCCFD2; }
@@ -123,12 +121,10 @@ class PowerOutageScheduleClockCard extends HTMLElement {
       .center-status { font-size: 20px; text-anchor: middle; font-weight: 700; letter-spacing: 0.8px; }
       .center-meta { font-size: 20px; text-anchor: middle; fill: #64748b; font-weight: 600; }
       .stats-text { font-size: 20px; font-weight: 700; text-anchor: middle; }
-      /* Напис черги під статистикою (v1.16, п.8): 30px, той самий
+      /* Напис черги під статистикою: 30px, той самий
          сірий колір, що й «Оновлено». */
       .queue-text { font-size: 30px; text-anchor: middle; fill: #64748b; font-weight: 600; }
-      /* v3.4.13: drop-shadow прибрано (вирівнювання з серверним PNG,
-         де тіні нема; діагноз «клин = тінь стрілки» був хибним —
-         справжня причина клина — смужки, див. v3.4.14).
+      /* drop-shadow прибрано: тіні нема, а клин — це смужки.
          Сама риска «зараз» лишається. */
       #clock-hand { stroke-width: 4; stroke-linecap: round; transition: transform 1s linear; stroke: #1e293b; }
       ha-card.dark #clock-hand { stroke: #ffffff; }
@@ -236,7 +232,7 @@ class PowerOutageScheduleClockCard extends HTMLElement {
     this.outerGroup = outerRingGroup;
     this.labelsGroup = hourLabelsGroup;
     this.overlay = currentHourOverlay;
-    this.clockFaceBg = clockFaceBg; // v3.4: радіус плашки зменшується під смужки завтра
+    this.clockFaceBg = clockFaceBg; // радіус плашки зменшується під смужки завтра
     this.clockHand = clockHand;
     this.statusLabel = statusLabel;
     this.countdownDisplay = countdownDisplay;
@@ -280,7 +276,7 @@ class PowerOutageScheduleClockCard extends HTMLElement {
           stats: stateObj.attributes.stats,
           lastUpdate: stateObj.attributes.lastUpdate,
           queue: stateObj.attributes.queue,
-          slivers: stateObj.attributes.slivers, // v3.4
+          slivers: stateObj.attributes.slivers,
         };
 
       } else {
@@ -363,13 +359,13 @@ class PowerOutageScheduleClockCard extends HTMLElement {
       
       if (this.scheduleData.tomorrow.length > 0) {
         this._renderRingGeneral(this.scheduleData.tomorrow, this.innerGroup, 145, 187, this.slivers.tomorrow, 'in');
-        // v3.4.13: не перезапускати анімацію, якщо кільце вже звужене
+        // Не перезапускати анімацію, якщо кільце вже звужене
         // (інакше кожне оновлення сенсора — ривок 145→195).
         if (this.currentOuterRingInner < 190) {
           this.animateViewTransition('TO_COLLAPSED');
         }
       } else {
-        // v3.4.13 (баг 16.11): раніше тут тільки чистилось внутрішнє
+        // Раніше тут тільки чистилось внутрішнє
         // кільце, а currentOuterRingInner лишався 195 — зовнішнє
         // кільце лишалось вузьким до повного рефрешу сторінки.
         // Тепер: якщо кільце звужене — анімуємо розширення до 145;
@@ -380,7 +376,7 @@ class PowerOutageScheduleClockCard extends HTMLElement {
           this.innerGroup.innerHTML = '';
         }
       }
-      // v3.4: радіус центральної плашки — під смужки завтра.
+      // Радіус центральної плашки — під смужки завтра.
       this._updateFaceRadius();
 
     } catch (err) {
@@ -460,7 +456,7 @@ class PowerOutageScheduleClockCard extends HTMLElement {
     this._renderRingGeneral(this.scheduleData.today, this.outerGroup, this.currentOuterRingInner, 240, this.slivers.today, 'out');
   }
 
-  // v3.4.1: шари історії — копія старого сектора зі зсувом (п.1).
+  // Шари історії — копія сектора зі зсувом.
   // Старий стан — ПОВНИЙ клин півгодини з тими самими заокругленнями,
   // що й сектор, зміщений на 4px за шар (назовні — сьогодні, всередину —
   // завтра) і намальований ПІД новим сектором: видно тільки смужку 4px,
@@ -478,7 +474,7 @@ class PowerOutageScheduleClockCard extends HTMLElement {
       const s = (i * 360) / 24, mid = s + 7.5, e = ((i + 1) * 360) / 24;
       const draw = (start, end, status, opts = {}) => {
         const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        // v3.4.12: клас статусу — щоб .past перефарбовував сектор у
+        // Клас статусу — щоб .past перефарбовував сектор у
         // точний колір минулих годин своєї теми (див. CSS вище).
         p.classList.add("sector", "st-" + status);
         p.dataset.hour = i;
@@ -569,7 +565,7 @@ class PowerOutageScheduleClockCard extends HTMLElement {
       this.statsGroup.appendChild(t);
     });
 
-    // Черга під статистикою (v1.12, 30px з v1.16, п.8): той самий
+    // Черга під статистикою (30px): той самий
     // сірий колір, що й текст "Оновлено" (#64748b). y=37 (абс. 372):
     // крок від статистики (y=5) — 32, як і інші кроки центральної
     // колонки, тож написи вирівняно симетрично.
@@ -649,8 +645,8 @@ class PowerOutageScheduleClockCard extends HTMLElement {
     // }
 
     const centerX = 275, centerY = 275, outerR = 264;
-    // v3.4.20: клин минулої частини поточної години — до r=264, як на
-    // сервері (v3.4.8): смужки-шари виступають за кільце до 240 + 6*4,
+    // Клин минулої частини поточної години — до r=264:
+    // смужки-шари виступають за кільце до 240 + 6*4,
     // і overlay до 240 їх не приглушував — позаду стрілки лишались
     // яскравими, хоча сектор під ними був приглушений. Розширення
     // безпечне: поза кільцем і смужками — фон картки, а overlay і є
@@ -659,7 +655,7 @@ class PowerOutageScheduleClockCard extends HTMLElement {
     if (this.overlay) {
         this.overlay.setAttribute("d", d || "");
         const isDark = this._hass ? this._hass.themes.darkMode : false;
-        // v3.4.10: клин минулої частини поточної години НЕ чіпаємо
+        // Клин минулої частини поточної години НЕ чіпаємо
         // (рішення користувача, п.2) — лишається блідим, як був:
         // колір фону картки, світла 0.75, темна 0.65.
         this.overlay.setAttribute("fill", isDark ? "rgba(28, 28, 28, 0.65)" : "rgba(255, 255, 255, 0.75)");
