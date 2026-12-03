@@ -849,6 +849,21 @@ class PowerOutageScheduleClockCardEditor extends HTMLElement {
       const picker = document.createElement('ha-entity-picker');
       picker.label = 'Сутність';
       picker.includeDomains = ['sensor'];
+      // Тільки сенсори цього пакета: за entity_id (sensor.power_outage_schedule,
+      // sensor.power_outage_schedule_2, ...) або за атрибутами (на випадок,
+      // якщо користувач перейменував сутність). Решта сенсорів, включно
+      // з сонцем, у списку не показується.
+      picker.entityFilter = (entity) => {
+        const id = entity.entity_id || '';
+        if (
+          id === 'sensor.power_outage_schedule' ||
+          id.startsWith('sensor.power_outage_schedule_')
+        ) {
+          return true;
+        }
+        const attrs = entity.attributes || {};
+        return 'slivers' in attrs && 'data' in attrs;
+      };
       picker.addEventListener('value-changed', (ev) => {
         const entity = ev.detail.value;
         if (!entity || entity === this._config.entity) return;

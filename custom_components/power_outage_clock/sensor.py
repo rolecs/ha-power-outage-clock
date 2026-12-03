@@ -20,7 +20,14 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_GROUP, CONF_REGION, DOMAIN, REGIONS
+from .const import (
+    CONF_ADDRESS_HOUSE,
+    CONF_ADDRESS_STREET,
+    CONF_GROUP,
+    CONF_REGION,
+    DOMAIN,
+    REGIONS,
+)
 from .coordinator import PowerOutageClockCoordinator, get_config_value
 
 
@@ -61,9 +68,14 @@ class PowerOutageClockSensor(
         region = str(get_config_value(entry, CONF_REGION, "vinnytsia"))
         group = str(get_config_value(entry, CONF_GROUP, "3.2"))
         label = REGIONS.get(region, {}).get("name", region)
+        street = str(get_config_value(entry, CONF_ADDRESS_STREET, "") or "")
+        house = str(get_config_value(entry, CONF_ADDRESS_HOUSE, "") or "")
+        device_name = f"Power Outage Clock {label} {group}"
+        if street:
+            device_name = f"Power Outage Clock {label}, {street} {house}".strip()
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name=f"Power Outage Clock {label} {group}",
+            name=device_name,
             manufacturer="Power Outage Clock",
             model="GPV / Yasno schedule",
         )

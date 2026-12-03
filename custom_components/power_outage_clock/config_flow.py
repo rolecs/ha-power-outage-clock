@@ -1,11 +1,23 @@
 """Config flow: налаштування через інтерфейс.
 
-Кроки: область (зі списку 19 — пакет сам підставляє публічний URL
-джерела), черга/група, інтервал опитування, опційно — своє джерело
-(URL + формат gpv/yasno). Перевірка налаштування одразу ходить
-в джерело: невідома група або недоступне джерело — помилка у формі,
-а не мовчазний порожній сенсор. Reconfigure міняє область/групу/
-джерело без перевстановлення, Options — ті самі поля.
+Багатосторінковий майстер:
+- крок 1: область (+ прапорець свого джерела);
+- якщо своє джерело — крок URL+формат;
+- якщо область Yasno — крок вибору режиму «За групою» / «За адресою»;
+- режим «За групою»: живий запит джерела -> крок з випадаючим
+  списком груп (список береться з самого джерела, а не вгадується)
+  + інтервал опитування;
+- режим «За адресою» (тільки Yasno): пошук вулиці -> вибір вулиці
+  зі списку -> пошук будинку -> вибір будинку зі списку -> група
+  визначається сама через API адрес і показується перед
+  завершенням (+ інтервал).
+Група перевіряється живим запитом до джерела одразу на кроці
+групи/підтвердження: невідома група або недоступне джерело —
+помилка у формі, а не мовчазний порожній сенсор.
+Reconfigure — той самий ланцюжок без перевстановлення.
+Options flow: меню «Розклад» / «Сповіщення»; гілка розкладу —
+той самий ланцюжок + крок сповіщень, гілка сповіщень — одразу
+крок сповіщень.
 """
 
 from __future__ import annotations
@@ -32,22 +44,42 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
+    CONF_ADDRESS_HOUSE,
+    CONF_ADDRESS_STREET,
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
+    CONF_HOUSE_ID,
+    CONF_HOUSE_QUERY,
+    CONF_MODE,
+    CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_MOBILE_APP,
+    CONF_NOTIFY_TELEGRAM,
     CONF_REGION,
     CONF_SCAN_INTERVAL,
+    CONF_STREET_ID,
+    CONF_STREET_QUERY,
     CONF_USE_CUSTOM_SOURCE,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     FORMAT_GPV,
-    FORMATS,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    MODE_ADDRESS,
+    MODE_GROUP,
     REGIONS,
+    is_yasno_region,
     region_source,
+    resolve_source,
+    yasno_ids,
 )
-from .coordinator import async_fetch_schedule, get_config_value
+from .coordinator import async_fetch_groups, async_fetch_schedule, get_config_value
+from .yasno_address import (
+    YasnoAddressError,
+    async_fetch_group_by_address,
+    async_fetch_houses,
+    async_fetch_streets,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,29 +131,22 @@ def _format_options() -> list[SelectOptionDict]:
     ]
 
 
-def _user_schema(defaults: dict[str, Any]) -> vol.Schema:
-    """Схема кроку налаштування."""
+def _mode_options() -> list[SelectOptionDict]:
+    """Опції режиму вибору групи для Yasno-областей."""
+    return [
+        SelectOptionDict(label="За групою", value=MODE_GROUP),
+        SelectOptionDict(label="За адресою будинку", value=MODE_ADDRESS),
+    ]
+
+
+def _region_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку області."""
     return vol.Schema(
         {
             vol.Required(
                 CONF_REGION, default=defaults.get(CONF_REGION, "vinnytsia")
             ): SelectSelector(
                 SelectSelectorConfig(options=_region_options())
-            ),
-            vol.Required(
-                CONF_GROUP, default=defaults.get(CONF_GROUP, "3.2")
-            ): str,
-            vol.Required(
-                CONF_SCAN_INTERVAL,
-                default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-            ): NumberSelector(
-                NumberSelectorConfig(
-                    min=MIN_SCAN_INTERVAL,
-                    max=MAX_SCAN_INTERVAL,
-                    step=1,
-                    mode=NumberSelectorMode.BOX,
-                    unit_of_measurement="min",
-                )
             ),
             vol.Required(
                 CONF_USE_CUSTOM_SOURCE,
@@ -146,60 +171,579 @@ def _custom_schema(defaults: dict[str, Any]) -> vol.Schema:
     )
 
 
-class PowerOutageClockOptionsFlow(OptionsFlow):
+def _mode_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку вибору режиму (Yasno)."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_MODE, default=defaults.get(CONF_MODE, MODE_GROUP)
+            ): SelectSelector(
+                SelectSelectorConfig(options=_mode_options())
+            ),
+        }
+    )
+
+
+def _street_query_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку пошуку вулиці."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_STREET_QUERY,
+                default=defaults.get(CONF_STREET_QUERY, ""),
+            ): str,
+        }
+    )
+
+
+def _street_schema(
+    streets: list[dict], defaults: dict[str, Any]
+) -> vol.Schema:
+    """Схема кроку вибору вулиці зі знайдених."""
+    options = [
+        SelectOptionDict(label=s["value"], value=str(s["id"])) for s in streets
+    ]
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_STREET_ID,
+                default=defaults.get(CONF_STREET_ID, options[0]["value"]),
+            ): SelectSelector(SelectSelectorConfig(options=options)),
+        }
+    )
+
+
+def _house_query_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку пошуку будинку."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_HOUSE_QUERY,
+                default=defaults.get(CONF_HOUSE_QUERY, ""),
+            ): str,
+        }
+    )
+
+
+def _house_schema(houses: list[dict], defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку вибору будинку зі знайдених."""
+    options = [
+        SelectOptionDict(label=h["value"], value=str(h["id"])) for h in houses
+    ]
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_HOUSE_ID,
+                default=defaults.get(CONF_HOUSE_ID, options[0]["value"]),
+            ): SelectSelector(SelectSelectorConfig(options=options)),
+        }
+    )
+
+
+def _interval_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку підтвердження адреси: тільки інтервал."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_SCAN_INTERVAL,
+                default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_SCAN_INTERVAL,
+                    max=MAX_SCAN_INTERVAL,
+                    step=1,
+                    mode=NumberSelectorMode.BOX,
+                    unit_of_measurement="min",
+                )
+            ),
+        }
+    )
+
+
+def _group_schema(
+    groups: list[str], defaults: dict[str, Any]
+) -> vol.Schema:
+    """Схема кроку групи: випадаючий список груп + інтервал."""
+    current = defaults.get(CONF_GROUP)
+    options = list(groups)
+    if current and current not in options:
+        # Черга зникла з джерела — лишити її в списку, щоб можна
+        # було зберегти налаштування; жива перевірка нижче скаже,
+        # чи вона справді є в джерелі.
+        options = [current, *options]
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_GROUP,
+                default=current or options[0],
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(label=g, value=g) for g in options
+                    ]
+                )
+            ),
+            vol.Required(
+                CONF_SCAN_INTERVAL,
+                default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_SCAN_INTERVAL,
+                    max=MAX_SCAN_INTERVAL,
+                    step=1,
+                    mode=NumberSelectorMode.BOX,
+                    unit_of_measurement="min",
+                )
+            ),
+        }
+    )
+
+
+def _notify_service_options(hass) -> list[SelectOptionDict]:
+    """Служби notify.*, які реально є в цьому HA, + «не надсилати»."""
+    services = hass.services.async_services_for_domain("notify")
+    options = [SelectOptionDict(label="Не надсилати", value="")]
+    for name in sorted(services):
+        options.append(
+            SelectOptionDict(label=f"notify.{name}", value=f"notify.{name}")
+        )
+    return options
+
+
+def _notify_schema(hass, defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку сповіщень (options flow)."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_NOTIFY_ENABLED,
+                default=defaults.get(CONF_NOTIFY_ENABLED, False),
+            ): bool,
+            vol.Required(
+                CONF_NOTIFY_TELEGRAM,
+                default=defaults.get(CONF_NOTIFY_TELEGRAM, ""),
+            ): SelectSelector(
+                SelectSelectorConfig(options=_notify_service_options(hass))
+            ),
+            vol.Required(
+                CONF_NOTIFY_MOBILE_APP,
+                default=defaults.get(CONF_NOTIFY_MOBILE_APP, ""),
+            ): SelectSelector(
+                SelectSelectorConfig(options=_notify_service_options(hass))
+            ),
+        }
+    )
+
+
+def _all_defaults(entry: ConfigEntry | None) -> dict[str, Any]:
+    """Усі налаштування запису (options перебивають data)."""
+    keys = (
+        (CONF_REGION, "vinnytsia"),
+        (CONF_GROUP, "3.2"),
+        (CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+        (CONF_USE_CUSTOM_SOURCE, False),
+        (CONF_CUSTOM_URL, ""),
+        (CONF_CUSTOM_FORMAT, FORMAT_GPV),
+        (CONF_ADDRESS_STREET, ""),
+        (CONF_ADDRESS_HOUSE, ""),
+        (CONF_NOTIFY_ENABLED, False),
+        (CONF_NOTIFY_TELEGRAM, ""),
+        (CONF_NOTIFY_MOBILE_APP, ""),
+    )
+    if entry is None:
+        return dict(keys)
+    return {
+        key: get_config_value(entry, key, default) for key, default in keys
+    }
+
+
+class _FlowSteps:
+    """Спільний ланцюжок кроків для config flow і options flow."""
+
+    _data: dict[str, Any]
+    _groups: list[str]
+    _streets: list[dict]
+    _houses: list[dict]
+    _region_step_id: str
+    _is_reconfigure: bool
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Ініціалізувати стан ланцюжка."""
+        super().__init__(*args, **kwargs)
+        self._data = {}
+        self._groups = []
+        self._streets = []
+        self._houses = []
+        self._region_step_id = "user"
+        self._is_reconfigure = False
+
+    def _defaults(self) -> dict[str, Any]:
+        """Поточні значення для форм."""
+        return dict(self._data)
+
+    def _source(self) -> tuple[str, str]:
+        """(URL, формат) джерела за поточними _data."""
+        return resolve_source(
+            self._data[CONF_REGION],
+            self._data.get(CONF_USE_CUSTOM_SOURCE, False),
+            self._data.get(CONF_CUSTOM_URL, ""),
+            self._data.get(CONF_CUSTOM_FORMAT, FORMAT_GPV),
+        )
+
+    async def _async_load_groups(self) -> str | None:
+        """Живий список груп джерела в self._groups. None — ок,
+        інакше ключ помилки."""
+        url, fmt = self._source()
+        try:
+            self._groups = await async_fetch_groups(self.hass, url, fmt)
+        except UpdateFailed as err:
+            _LOGGER.warning(
+                "Не вдалося отримати список груп з %s: %s", url, err
+            )
+            if "жодної групи" in str(err):
+                return "no_groups"
+            return "cannot_connect"
+        return None
+
+    async def _async_after_region(self) -> ConfigFlowResult:
+        """Після кроку області: своє джерело -> custom, Yasno ->
+        вибір режиму, інакше — список груп -> крок групи."""
+        if self._data.get(CONF_USE_CUSTOM_SOURCE):
+            return await self.async_step_custom()
+        if is_yasno_region(self._data[CONF_REGION]):
+            return await self.async_step_mode()
+        error = await self._async_load_groups()
+        if error is not None:
+            return self.async_show_form(
+                step_id=self._region_step_id,
+                data_schema=_region_schema(self._defaults()),
+                errors={"base": error},
+            )
+        return await self.async_step_group()
+
+    async def _async_after_mode(self) -> ConfigFlowResult:
+        """Після кроку режиму: за групою — список груп, за адресою —
+        пошук вулиці."""
+        if self._data.get(CONF_MODE, MODE_GROUP) == MODE_ADDRESS:
+            return await self.async_step_street_query()
+        error = await self._async_load_groups()
+        if error is not None:
+            return self.async_show_form(
+                step_id="mode",
+                data_schema=_mode_schema(self._defaults()),
+                errors={"base": error},
+            )
+        return await self.async_step_group()
+
+    async def _async_check_current(self) -> str | None:
+        """Жива перевірка групи в _data проти джерела."""
+        return await _async_check_source(
+            self.hass,
+            self._data[CONF_REGION],
+            self._data[CONF_GROUP],
+            self._data.get(CONF_USE_CUSTOM_SOURCE, False),
+            self._data.get(CONF_CUSTOM_URL, ""),
+            self._data.get(CONF_CUSTOM_FORMAT, FORMAT_GPV),
+        )
+
+    async def async_step_custom(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок свого джерела: URL і формат, далі — список груп."""
+        if user_input is not None:
+            self._data.update(user_input)
+            error = await self._async_load_groups()
+            if error is not None:
+                return self.async_show_form(
+                    step_id="custom",
+                    data_schema=_custom_schema(self._defaults()),
+                    errors={"base": error},
+                )
+            return await self.async_step_group()
+        return self.async_show_form(
+            step_id="custom",
+            data_schema=_custom_schema(self._defaults()),
+        )
+
+    async def async_step_mode(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок вибору режиму для Yasno-областей."""
+        if user_input is not None:
+            self._data.update(user_input)
+            return await self._async_after_mode()
+        return self.async_show_form(
+            step_id="mode",
+            data_schema=_mode_schema(self._defaults()),
+        )
+
+    async def async_step_street_query(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок пошуку вулиці (режим «за адресою»)."""
+        if user_input is not None:
+            self._data.update(user_input)
+            region_id, dso_id = yasno_ids(self._data[CONF_REGION])
+            try:
+                self._streets = await async_fetch_streets(
+                    self.hass,
+                    region_id,
+                    dso_id,
+                    user_input[CONF_STREET_QUERY],
+                )
+            except YasnoAddressError as err:
+                _LOGGER.warning("Пошук вулиці не вдався: %s", err)
+                return self.async_show_form(
+                    step_id="street_query",
+                    data_schema=_street_query_schema(self._defaults()),
+                    errors={"base": "cannot_connect"},
+                )
+            if not self._streets:
+                return self.async_show_form(
+                    step_id="street_query",
+                    data_schema=_street_query_schema(self._defaults()),
+                    errors={"base": "no_streets"},
+                )
+            return await self.async_step_street()
+        return self.async_show_form(
+            step_id="street_query",
+            data_schema=_street_query_schema(self._defaults()),
+        )
+
+    async def async_step_street(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок вибору вулиці зі знайдених."""
+        if user_input is not None:
+            street_id = user_input[CONF_STREET_ID]
+            label = next(
+                (s["value"] for s in self._streets if str(s["id"]) == street_id),
+                street_id,
+            )
+            self._data[CONF_STREET_ID] = street_id
+            self._data[CONF_ADDRESS_STREET] = label
+            return await self.async_step_house_query()
+        return self.async_show_form(
+            step_id="street",
+            data_schema=_street_schema(self._streets, self._defaults()),
+        )
+
+    async def async_step_house_query(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок пошуку будинку (режим «за адресою»)."""
+        if user_input is not None:
+            self._data.update(user_input)
+            region_id, dso_id = yasno_ids(self._data[CONF_REGION])
+            try:
+                self._houses = await async_fetch_houses(
+                    self.hass,
+                    region_id,
+                    dso_id,
+                    int(self._data[CONF_STREET_ID]),
+                    user_input[CONF_HOUSE_QUERY],
+                )
+            except YasnoAddressError as err:
+                _LOGGER.warning("Пошук будинку не вдався: %s", err)
+                return self.async_show_form(
+                    step_id="house_query",
+                    data_schema=_house_query_schema(self._defaults()),
+                    errors={"base": "cannot_connect"},
+                )
+            if not self._houses:
+                return self.async_show_form(
+                    step_id="house_query",
+                    data_schema=_house_query_schema(self._defaults()),
+                    errors={"base": "no_houses"},
+                )
+            return await self.async_step_house()
+        return self.async_show_form(
+            step_id="house_query",
+            data_schema=_house_query_schema(self._defaults()),
+        )
+
+    async def async_step_house(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок вибору будинку; далі група визначається сама."""
+        if user_input is not None:
+            house_id = user_input[CONF_HOUSE_ID]
+            label = next(
+                (h["value"] for h in self._houses if str(h["id"]) == house_id),
+                house_id,
+            )
+            self._data[CONF_HOUSE_ID] = house_id
+            self._data[CONF_ADDRESS_HOUSE] = label
+            region_id, dso_id = yasno_ids(self._data[CONF_REGION])
+            try:
+                group = await async_fetch_group_by_address(
+                    self.hass,
+                    region_id,
+                    dso_id,
+                    int(self._data[CONF_STREET_ID]),
+                    int(house_id),
+                )
+            except YasnoAddressError as err:
+                _LOGGER.warning("Визначення групи за адресою не вдалося: %s", err)
+                return self.async_show_form(
+                    step_id="house",
+                    data_schema=_house_schema(self._houses, self._defaults()),
+                    errors={"base": "cannot_connect"},
+                )
+            self._data[CONF_GROUP] = group
+            return await self.async_step_confirm_address()
+        return self.async_show_form(
+            step_id="house",
+            data_schema=_house_schema(self._houses, self._defaults()),
+        )
+
+    async def async_step_confirm_address(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Підтвердження: адреса і визначена група + інтервал."""
+        if user_input is not None:
+            self._data.update(user_input)
+            error = await self._async_check_current()
+            if error is not None:
+                return self.async_show_form(
+                    step_id="confirm_address",
+                    data_schema=_interval_schema(self._defaults()),
+                    description_placeholders=self._address_placeholders(),
+                    errors={"base": error},
+                )
+            return await self._async_after_group_choice()
+        return self.async_show_form(
+            step_id="confirm_address",
+            data_schema=_interval_schema(self._defaults()),
+            description_placeholders=self._address_placeholders(),
+        )
+
+    def _address_placeholders(self) -> dict[str, str]:
+        """Підстановки для кроку підтвердження адреси."""
+        return {
+            "street": str(self._data.get(CONF_ADDRESS_STREET, "")),
+            "house": str(self._data.get(CONF_ADDRESS_HOUSE, "")),
+            "group": str(self._data.get(CONF_GROUP, "")),
+        }
+
+    async def async_step_group(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок групи: випадаючий список груп + інтервал."""
+        if user_input is not None:
+            self._data.update(user_input)
+            # Режим «за групою»: адреса з попереднього налаштування
+            # більше не діє.
+            self._data[CONF_ADDRESS_STREET] = ""
+            self._data[CONF_ADDRESS_HOUSE] = ""
+            error = await self._async_check_current()
+            if error is not None:
+                return self.async_show_form(
+                    step_id="group",
+                    data_schema=_group_schema(self._groups, self._defaults()),
+                    errors={"base": error},
+                )
+            return await self._async_after_group_choice()
+        return self.async_show_form(
+            step_id="group",
+            data_schema=_group_schema(self._groups, self._defaults()),
+        )
+
+    async def _async_after_group_choice(self) -> ConfigFlowResult:
+        """Після вибору групи: config flow завершує запис,
+        options flow переходить до сповіщень."""
+        raise NotImplementedError
+
+
+class PowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
     """Налаштування запису (після встановлення)."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Показати форму налаштувань або зберегти її."""
+        """Меню: розклад або сповіщення."""
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["schedule", "notify"],
+        )
+
+    async def async_step_schedule(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Гілка розкладу: крок області з поточними значеннями."""
         # У HA 2026.11 у OptionsFlow нема атрибута _config_entry
         # (він був тільки у застарілого OptionsFlowWithConfigEntry) —
         # запис доступний тільки через властивість config_entry.
         # Звернення до self._config_entry давало AttributeError і
         # 500 при відкритті «Налаштувати».
-        entry = self.config_entry
-        defaults = {
-            key: get_config_value(entry, key, default)
-            for key, default in (
-                (CONF_REGION, "vinnytsia"),
-                (CONF_GROUP, "3.2"),
-                (CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                (CONF_USE_CUSTOM_SOURCE, False),
-                (CONF_CUSTOM_URL, ""),
-                (CONF_CUSTOM_FORMAT, FORMAT_GPV),
+        if not self._data:
+            self._data = _all_defaults(self.config_entry)
+            # Режим за замовчуванням — за наявною адресою.
+            self._data[CONF_MODE] = (
+                MODE_ADDRESS if self._data.get(CONF_ADDRESS_STREET) else MODE_GROUP
             )
-        }
-        errors: dict[str, str] = {}
+            self._data[CONF_STREET_QUERY] = self._data.get(
+                CONF_ADDRESS_STREET, ""
+            )
+            self._data[CONF_HOUSE_QUERY] = self._data.get(
+                CONF_ADDRESS_HOUSE, ""
+            )
+        self._region_step_id = "schedule"
         if user_input is not None:
-            error = await _async_check_source(
-                self.hass,
-                user_input[CONF_REGION],
-                user_input[CONF_GROUP],
-                user_input[CONF_USE_CUSTOM_SOURCE],
-                user_input.get(CONF_CUSTOM_URL, ""),
-                user_input.get(CONF_CUSTOM_FORMAT, FORMAT_GPV),
-            )
-            if error is None:
-                return self.async_create_entry(title="", data=user_input)
-            errors["base"] = error
-            defaults = {**defaults, **user_input}
+            self._data.update(user_input)
+            return await self._async_after_region()
         return self.async_show_form(
-            step_id="init",
-            data_schema=_user_schema(defaults),
-            errors=errors,
+            step_id="schedule",
+            data_schema=_region_schema(self._defaults()),
         )
 
+    async def async_step_notify(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок сповіщень."""
+        if not self._data:
+            self._data = _all_defaults(self.config_entry)
+        if user_input is not None:
+            self._data.update(user_input)
+            return self._async_finish_options()
+        return self.async_show_form(
+            step_id="notify",
+            data_schema=_notify_schema(self.hass, self._defaults()),
+        )
 
-class PowerOutageClockConfigFlow(ConfigFlow, domain=DOMAIN):
+    async def _async_after_group_choice(self) -> ConfigFlowResult:
+        """Після вибору групи — до кроку сповіщень."""
+        return await self.async_step_notify()
+
+    def _async_finish_options(self) -> ConfigFlowResult:
+        """Зберегти налаштування: поточні + змінені в цьому flow."""
+        merged = {**_all_defaults(self.config_entry), **self._data}
+        data = {
+            key: merged[key]
+            for key in (
+                CONF_REGION,
+                CONF_GROUP,
+                CONF_SCAN_INTERVAL,
+                CONF_USE_CUSTOM_SOURCE,
+                CONF_CUSTOM_URL,
+                CONF_CUSTOM_FORMAT,
+                CONF_ADDRESS_STREET,
+                CONF_ADDRESS_HOUSE,
+                CONF_NOTIFY_ENABLED,
+                CONF_NOTIFY_TELEGRAM,
+                CONF_NOTIFY_MOBILE_APP,
+            )
+        }
+        return self.async_create_entry(title="", data=data)
+
+
+class PowerOutageClockConfigFlow(_FlowSteps, ConfigFlow, domain=DOMAIN):
     """Config flow інтеграції."""
 
     VERSION = 1
 
     def __init__(self) -> None:
         """Ініціалізувати flow."""
-        self._data: dict[str, Any] = {}
-        self._is_reconfigure = False
+        super().__init__()
 
     @staticmethod
     @callback
@@ -209,10 +753,6 @@ class PowerOutageClockConfigFlow(ConfigFlow, domain=DOMAIN):
         """Повернути options flow."""
         return PowerOutageClockOptionsFlow()
 
-    def _defaults(self) -> dict[str, Any]:
-        """Поточні значення для форм (порожньо — для нового запису)."""
-        return dict(self._data)
-
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -220,47 +760,33 @@ class PowerOutageClockConfigFlow(ConfigFlow, domain=DOMAIN):
         self._is_reconfigure = True
         entry = self._get_reconfigure_entry()
         if not self._data:
-            self._data = {
-                key: get_config_value(entry, key, default)
-                for key, default in (
-                    (CONF_REGION, "vinnytsia"),
-                    (CONF_GROUP, "3.2"),
-                    (CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                    (CONF_USE_CUSTOM_SOURCE, False),
-                    (CONF_CUSTOM_URL, ""),
-                    (CONF_CUSTOM_FORMAT, FORMAT_GPV),
-                )
-            }
+            self._data = _all_defaults(entry)
+            self._data[CONF_MODE] = (
+                MODE_ADDRESS if self._data.get(CONF_ADDRESS_STREET) else MODE_GROUP
+            )
+            self._data[CONF_STREET_QUERY] = self._data.get(
+                CONF_ADDRESS_STREET, ""
+            )
+            self._data[CONF_HOUSE_QUERY] = self._data.get(
+                CONF_ADDRESS_HOUSE, ""
+            )
         return await self.async_step_user(user_input)
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Перший крок: область, група, інтервал, своє джерело чи ні."""
+        """Перший крок: область і прапорець свого джерела."""
+        self._region_step_id = "user"
         if user_input is not None:
             self._data.update(user_input)
-            if user_input.get(CONF_USE_CUSTOM_SOURCE):
-                return await self.async_step_custom()
-            return await self._async_finish("user")
+            return await self._async_after_region()
         return self.async_show_form(
             step_id="user",
-            data_schema=_user_schema(self._defaults()),
+            data_schema=_region_schema(self._defaults()),
         )
 
-    async def async_step_custom(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Крок свого джерела: URL і формат."""
-        if user_input is not None:
-            self._data.update(user_input)
-            return await self._async_finish("custom")
-        return self.async_show_form(
-            step_id="custom",
-            data_schema=_custom_schema(self._defaults()),
-        )
-
-    async def _async_finish(self, failed_step: str) -> ConfigFlowResult:
-        """Перевірити джерело і створити (або оновити) запис."""
+    async def _async_after_group_choice(self) -> ConfigFlowResult:
+        """Після вибору групи — створити (або оновити) запис."""
         data = {
             CONF_REGION: self._data[CONF_REGION],
             CONF_GROUP: self._data[CONF_GROUP],
@@ -268,28 +794,21 @@ class PowerOutageClockConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_USE_CUSTOM_SOURCE: self._data[CONF_USE_CUSTOM_SOURCE],
             CONF_CUSTOM_URL: self._data.get(CONF_CUSTOM_URL, ""),
             CONF_CUSTOM_FORMAT: self._data.get(CONF_CUSTOM_FORMAT, FORMAT_GPV),
+            CONF_ADDRESS_STREET: self._data.get(CONF_ADDRESS_STREET, ""),
+            CONF_ADDRESS_HOUSE: self._data.get(CONF_ADDRESS_HOUSE, ""),
         }
-        error = await _async_check_source(
-            self.hass,
-            data[CONF_REGION],
-            data[CONF_GROUP],
-            data[CONF_USE_CUSTOM_SOURCE],
-            data[CONF_CUSTOM_URL],
-            data[CONF_CUSTOM_FORMAT],
-        )
-        if error is not None:
-            return self.async_show_form(
-                step_id=failed_step,
-                data_schema=(
-                    _custom_schema(self._defaults())
-                    if failed_step == "custom"
-                    else _user_schema(self._defaults())
-                ),
-                errors={"base": error},
+        # Група вже перевірена живим запитом на кроці групи або
+        # підтвердження адреси; тут — тільки створення запису.
+        region_name = REGIONS[data[CONF_REGION]]["name"]
+        if data[CONF_ADDRESS_STREET]:
+            title = (
+                f"{region_name}, {data[CONF_ADDRESS_STREET]} "
+                f"{data[CONF_ADDRESS_HOUSE]} — {data[CONF_GROUP]}"
             )
-        title = f"{REGIONS[data[CONF_REGION]]['name']} {data[CONF_GROUP]}"
+        else:
+            title = f"{region_name} {data[CONF_GROUP]}"
         if data[CONF_USE_CUSTOM_SOURCE]:
-            title += f" ({FORMATS[data[CONF_CUSTOM_FORMAT]]})"
+            title += f" ({data[CONF_CUSTOM_FORMAT]})"
         if self._is_reconfigure:
             entry = self._get_reconfigure_entry()
             return self.async_update_reload_and_abort(entry, data_updates=data)

@@ -1,1 +1,216 @@
-{"config":{"abort":{"already_configured":"This region and queue/group are already configured."},"error":{"cannot_connect":"Could not reach the source. Check the URL and your network connection.","invalid_format":"The source returned data in an unexpected format. Check the format setting.","invalid_url":"The URL must start with http:// or https://.","unknown_group":"This queue/group is not in the source. Check the number and the source."},"step":{"custom":{"data":{"custom_format":"Source format","custom_url":"Source URL"},"data_description":{"custom_format":"GPV-JSON for GitHub mirrors, Yasno API for Yasno-compatible sources.","custom_url":"Direct link to the JSON file (GPV) or the Yasno API endpoint."},"description":"Enter the URL of your source and its format. The source must return the same JSON structure as the built-in sources (see README).","title":"Own schedule source"},"reconfigure":{"description":"Change region, queue/group, poll interval or source without reinstalling.","title":"Reconfigure Power Outage Clock"},"user":{"data":{"group":"Queue / group","region":"Region","scan_interval":"Poll interval (minutes)","use_custom_source":"Use my own schedule source"},"data_description":{"group":"GPV queue number (e.g. 3.2) or Yasno group (e.g. 1.1).","scan_interval":"How often to fetch the schedule. Default 15 minutes.","use_custom_source":"Tick this to enter your own source URL in the next step (GPV or Yasno format)."},"description":"Select a region, your queue or group (Yasno).","title":"Power Outage Clock"}}},"options":{"error":{"cannot_connect":"Could not reach the source. Check the URL and your network connection.","invalid_format":"The source returned data in an unexpected format. Check the format setting.","invalid_url":"The URL must start with http:// or https://.","unknown_group":"This queue/group is not in the source. Check the number and the source."},"step":{"init":{"data":{"custom_format":"Source format","custom_url":"Source URL","group":"Queue / group","region":"Region","scan_interval":"Poll interval (minutes)","use_custom_source":"Use my own schedule source"},"data_description":{"custom_format":"GPV-JSON for GitHub mirrors, Yasno API for Yasno-compatible sources.","custom_url":"Direct link to the JSON file (GPV) or the Yasno API endpoint.","group":"GPV queue number (e.g. 3.2) or Yasno group (e.g. 1.1).","scan_interval":"How often to fetch the schedule. Default 15 minutes.","use_custom_source":"Tick this to enter your own source URL."},"description":"Change region, queue/group, poll interval or source. The schedule will be re-fetched right away.","title":"Power Outage Clock settings"}}}}
+{
+  "config": {
+    "abort": {
+      "already_configured": "This region and queue/group are already configured."
+    },
+    "error": {
+      "cannot_connect": "Could not reach the source. Check the URL and your network connection.",
+      "invalid_format": "The source returned data in an unexpected format. Check the format setting.",
+      "invalid_url": "The URL must start with http:// or https://.",
+      "unknown_group": "This queue/group is not in the source. Check the number and the source.",
+      "no_groups": "The source returned no queues/groups. Check the source.",
+      "no_streets": "No street found for this search. Try another spelling.",
+      "no_houses": "No house found for this search. Try another number."
+    },
+    "step": {
+      "user": {
+        "title": "Power Outage Clock",
+        "description": "Select a region. The queue/group list comes from the source itself.",
+        "data": {
+          "region": "Region",
+          "use_custom_source": "Use my own schedule source"
+        },
+        "data_description": {
+          "use_custom_source": "Tick this to enter your own source URL in the next step (GPV or Yasno format)."
+        }
+      },
+      "custom": {
+        "title": "Own schedule source",
+        "description": "Enter the URL of your source and its format. The source must return the same JSON structure as the built-in sources (see README).",
+        "data": {
+          "custom_format": "Source format",
+          "custom_url": "Source URL"
+        },
+        "data_description": {
+          "custom_format": "GPV-JSON for GitHub mirrors, Yasno API for Yasno-compatible sources.",
+          "custom_url": "Direct link to the JSON file (GPV) or the Yasno API endpoint."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Power Outage Clock",
+        "description": "Change region, queue/group, poll interval or source without reinstalling."
+      },
+      "mode": {
+        "title": "How to pick the group",
+        "description": "For Yasno regions you can pick the group from the list, or enter your home address and the group will be found automatically.",
+        "data": {
+          "mode": "Group selection"
+        }
+      },
+      "street_query": {
+        "title": "Street",
+        "description": "Type the street name (e.g. Khreshchatyk) — the next step will list matching streets.",
+        "data": {
+          "street_query": "Street"
+        }
+      },
+      "street": {
+        "title": "Street",
+        "description": "Pick your street from the list.",
+        "data": {
+          "street_id": "Street"
+        }
+      },
+      "house_query": {
+        "title": "House",
+        "description": "Type the house number (e.g. 1, 1/2, 10B).",
+        "data": {
+          "house_query": "House"
+        }
+      },
+      "house": {
+        "title": "House",
+        "description": "Pick your house from the list.",
+        "data": {
+          "house_id": "House"
+        }
+      },
+      "confirm_address": {
+        "title": "Your address",
+        "description": "Address: {street} {house}. Group found: {group}. Confirm to finish setup.",
+        "data": {
+          "scan_interval": "Poll interval (minutes)"
+        },
+        "data_description": {
+          "scan_interval": "How often to fetch the schedule. Default 15 minutes."
+        }
+      },
+      "group": {
+        "title": "Queue / group",
+        "description": "Pick your queue or group (Yasno).",
+        "data": {
+          "group": "Queue / group",
+          "scan_interval": "Poll interval (minutes)"
+        },
+        "data_description": {
+          "group": "GPV queue number (e.g. 3.2) or Yasno group (e.g. 1.1). The list comes from the source itself.",
+          "scan_interval": "How often to fetch the schedule. Default 15 minutes."
+        }
+      }
+    }
+  },
+  "options": {
+    "error": {
+      "cannot_connect": "Could not reach the source. Check the URL and your network connection.",
+      "invalid_format": "The source returned data in an unexpected format. Check the format setting.",
+      "invalid_url": "The URL must start with http:// or https://.",
+      "unknown_group": "This queue/group is not in the source. Check the number and the source.",
+      "no_groups": "The source returned no queues/groups. Check the source.",
+      "no_streets": "No street found for this search. Try another spelling.",
+      "no_houses": "No house found for this search. Try another number."
+    },
+    "step": {
+      "init": {
+        "title": "Power Outage Clock settings",
+        "description": "What do you want to change?",
+        "menu_options": {
+          "schedule": "Schedule (region, queue/group, source)",
+          "notify": "Notifications"
+        }
+      },
+      "schedule": {
+        "title": "Schedule settings",
+        "description": "Change region or source. The queue/group list comes from the source itself.",
+        "data": {
+          "region": "Region",
+          "use_custom_source": "Use my own schedule source"
+        },
+        "data_description": {
+          "use_custom_source": "Tick this to enter your own source URL."
+        }
+      },
+      "custom": {
+        "title": "Own schedule source",
+        "description": "Enter the URL of your source and its format. The source must return the same JSON structure as the built-in sources (see README).",
+        "data": {
+          "custom_format": "Source format",
+          "custom_url": "Source URL"
+        },
+        "data_description": {
+          "custom_format": "GPV-JSON for GitHub mirrors, Yasno API for Yasno-compatible sources.",
+          "custom_url": "Direct link to the JSON file (GPV) or the Yasno API endpoint."
+        }
+      },
+      "mode": {
+        "title": "How to pick the group",
+        "description": "For Yasno regions you can pick the group from the list, or enter your home address and the group will be found automatically.",
+        "data": {
+          "mode": "Group selection"
+        }
+      },
+      "street_query": {
+        "title": "Street",
+        "description": "Type the street name (e.g. Khreshchatyk) — the next step will list matching streets.",
+        "data": {
+          "street_query": "Street"
+        }
+      },
+      "street": {
+        "title": "Street",
+        "description": "Pick your street from the list.",
+        "data": {
+          "street_id": "Street"
+        }
+      },
+      "house_query": {
+        "title": "House",
+        "description": "Type the house number (e.g. 1, 1/2, 10B).",
+        "data": {
+          "house_query": "House"
+        }
+      },
+      "house": {
+        "title": "House",
+        "description": "Pick your house from the list.",
+        "data": {
+          "house_id": "House"
+        }
+      },
+      "confirm_address": {
+        "title": "Your address",
+        "description": "Address: {street} {house}. Group found: {group}. Confirm to finish setup.",
+        "data": {
+          "scan_interval": "Poll interval (minutes)"
+        },
+        "data_description": {
+          "scan_interval": "How often to fetch the schedule. Default 15 minutes."
+        }
+      },
+      "group": {
+        "title": "Queue / group",
+        "description": "Pick your queue or group (Yasno).",
+        "data": {
+          "group": "Queue / group",
+          "scan_interval": "Poll interval (minutes)"
+        },
+        "data_description": {
+          "group": "GPV queue number (e.g. 3.2) or Yasno group (e.g. 1.1). The list comes from the source itself.",
+          "scan_interval": "How often to fetch the schedule. Default 15 minutes."
+        }
+      },
+      "notify": {
+        "title": "Notifications",
+        "description": "Send a message when the schedule changes or tomorrow's schedule appears. The built-in notifications and the blueprint automation together will send each message twice.",
+        "data": {
+          "notify_enabled": "Enable notifications",
+          "notify_telegram": "Telegram service",
+          "notify_mobile_app": "Home Assistant app service"
+        },
+        "data_description": {
+          "notify_telegram": "Notification service for Telegram, e.g. notify.telegram. Leave as “Do not send” if Telegram is not set up.",
+          "notify_mobile_app": "Notification service of the Home Assistant app, e.g. notify.mobile_app_iphone. Leave as “Do not send” if not needed."
+        }
+      }
+    }
+  }
+}

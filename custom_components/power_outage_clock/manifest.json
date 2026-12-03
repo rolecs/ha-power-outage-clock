@@ -9,5 +9,5 @@
   "iot_class": "cloud_polling",
   "min_hass_version": "2024.8.0",
   "name": "Power Outage Clock",
-  "version": "0.1.8"
+  "version": "0.2.0"
 }

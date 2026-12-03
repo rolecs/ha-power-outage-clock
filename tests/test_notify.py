@@ -1,0 +1,202 @@
+"""Вбудовані сповіщення: координатор шле diff/appeared один раз.
+
+Той самий текст, що в блюпринті notify.yaml; той самий diff
+повторно не надсилається; на першому оновленні (нема попереднього
+розкладу) нічого не йде.
+"""
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.power_outage_clock.const import (
+    CONF_CUSTOM_FORMAT,
+    CONF_CUSTOM_URL,
+    CONF_GROUP,
+    CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_MOBILE_APP,
+    CONF_NOTIFY_TELEGRAM,
+    CONF_REGION,
+    CONF_SCAN_INTERVAL,
+    CONF_USE_CUSTOM_SOURCE,
+    DOMAIN,
+)
+from custom_components.power_outage_clock.coordinator import (
+    PowerOutageClockCoordinator,
+    format_notify_message,
+)
+from custom_components.power_outage_clock.parsers import parse_gpv
+
+
+def test_format_notify_message():
+    diff = [
+        {
+            "label": "ср 02.12",
+            "changes": [
+                {
+                    "period": "12:00–13:30",
+                    "old": "available",
+                    "new": "confirmed_disconnection",
+                }
+            ],
+        }
+    ]
+    appeared = [
+        {
+            "label": "чт 03.12",
+            "intervals": [
+                {"period": "06:00–08:00", "status": "confirmed_disconnection"}
+            ],
+        }
+    ]
+    assert format_notify_message(diff, appeared) == (
+        "Зміни розкладу (ср 02.12): 12:00–13:30: available → "
+        "confirmed_disconnection\n"
+        "З\u02bcявився графік на завтра (чт 03.12): "
+        "відключення 06:00–08:00"
+    )
+    assert format_notify_message([], []) == ""
+    assert format_notify_message(diff, []) == (
+        "Зміни розкладу (ср 02.12): 12:00–13:30: available → "
+        "confirmed_disconnection"
+    )
+
+
+def _parsed_variants():
+    doc = json.loads(
+        (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    out = []
+    for group in ("3.2", "1.1"):
+        parsed = parse_gpv(doc, group)
+        # Дата зразка фіксована — прибрати свіжість, щоб тест не
+        # залежав від поточної дати.
+        parsed["last_update_dt"] = None
+        out.append(parsed)
+    return out
+
+
+def _entry_data(notify: bool):
+    return {
+        CONF_REGION: "vinnytsia",
+        CONF_GROUP: "3.2",
+        CONF_SCAN_INTERVAL: 15,
+        CONF_USE_CUSTOM_SOURCE: False,
+        CONF_CUSTOM_URL: "",
+        CONF_CUSTOM_FORMAT: "gpv",
+        CONF_NOTIFY_ENABLED: notify,
+        CONF_NOTIFY_TELEGRAM: "notify.telegram",
+        CONF_NOTIFY_MOBILE_APP: "",
+    }
+
+
+async def test_maybe_notify_dedup(
+    hass: HomeAssistant, enable_custom_integrations
+):
+    """Той самий diff двічі поспіль — одне сповіщення.
+
+    Порівняння — з останніми відправленими значеннями: інший diff
+    надсилається, повтор останнього — ні.
+    """
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(notify=True))
+    entry.add_to_hass(hass)
+    coordinator = PowerOutageClockCoordinator(hass, entry)
+    messages: list[str] = []
+
+    async def _record(call):
+        messages.append(call.data["message"])
+
+    hass.services.async_register("notify", "telegram", _record)
+
+    diff_a = [
+        {
+            "label": "ср 02.12",
+            "changes": [
+                {
+                    "period": "06:00–07:00",
+                    "old": "available",
+                    "new": "confirmed_disconnection",
+                }
+            ],
+        }
+    ]
+    diff_b = [
+        {
+            "label": "ср 02.12",
+            "changes": [
+                {
+                    "period": "07:00–08:00",
+                    "old": "available",
+                    "new": "confirmed_disconnection",
+                }
+            ],
+        }
+    ]
+    await coordinator._async_maybe_notify(diff_a, [])
+    await coordinator._async_maybe_notify(diff_a, [])
+    await coordinator._async_maybe_notify(diff_b, [])
+    await coordinator._async_maybe_notify(diff_b, [])
+    await hass.async_block_till_done()
+
+    assert len(messages) == 2
+    assert "06:00–07:00" in messages[0]
+    assert "07:00–08:00" in messages[1]
+
+
+async def test_coordinator_notifies_on_change_only(
+    hass: HomeAssistant, enable_custom_integrations
+):
+    """Живий ланцюжок: зміна розкладу — сповіщення, той самий
+    розклад наступного опитування — тиша."""
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(notify=True))
+    entry.add_to_hass(hass)
+    coordinator = PowerOutageClockCoordinator(hass, entry)
+    parsed_32, parsed_11 = _parsed_variants()
+    messages: list[str] = []
+
+    async def _record(call):
+        messages.append(call.data["message"])
+
+    hass.services.async_register("notify", "telegram", _record)
+
+    with patch(
+        "custom_components.power_outage_clock.coordinator.async_fetch_schedule",
+        side_effect=[parsed_32, parsed_11, parsed_11],
+    ):
+        await coordinator._async_update_data()  # перше: diff порожній
+        await coordinator._async_update_data()  # 3.2 -> 1.1: сповіщення
+        await coordinator._async_update_data()  # 1.1 -> 1.1: тиша
+    await hass.async_block_till_done()
+
+    assert len(messages) == 1
+    assert "Зміни розкладу" in messages[0]
+
+
+async def test_coordinator_no_notify_when_disabled(
+    hass: HomeAssistant, enable_custom_integrations
+):
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(notify=False))
+    entry.add_to_hass(hass)
+    coordinator = PowerOutageClockCoordinator(hass, entry)
+    parsed_32, parsed_11 = _parsed_variants()
+    messages: list[str] = []
+
+    async def _record(call):
+        messages.append(call.data["message"])
+
+    hass.services.async_register("notify", "telegram", _record)
+
+    with patch(
+        "custom_components.power_outage_clock.coordinator.async_fetch_schedule",
+        side_effect=[parsed_32, parsed_11],
+    ):
+        await coordinator._async_update_data()
+        await coordinator._async_update_data()
+    await hass.async_block_till_done()
+
+    assert messages == []

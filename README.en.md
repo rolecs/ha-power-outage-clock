@@ -22,16 +22,24 @@ The clock is inspired by
 2. Restart Home Assistant.
 3. **Settings → Devices & services → Add integration →
    Power Outage Clock** and follow the wizard: region (the
-   integration picks its public source automatically), queue (GPV)
-   or group (Yasno), e.g. `3.2`, poll interval (default 15 minutes),
-   optionally your own source (URL + format `gpv` or `yasno`).
+   integration picks its public source automatically); for Kyiv
+   and Dnipro — a mode: **by group** (pick from the list) or
+   **by home address** (street → house, the group is found
+   automatically); queue (GPV) or group (Yasno) — a dropdown
+   built from the source's live response, e.g. `3.2`; poll
+   interval (default 15 minutes); optionally your own source
+   (URL + format `gpv` or `yasno`).
 4. The card registers itself — nothing to add to resources
    manually. Then on a dashboard press **⋮ → Edit dashboard →
    Add card → Power Outage Schedule Clock** and pick the
-   `sensor.power_outage_schedule` entity.
+   `sensor.power_outage_schedule` entity — the list shows only
+   this package's sensors.
 5. Change region, queue, interval or source without reinstalling:
    **Devices & services → Power Outage Clock → Configure**
-   (reconfigure) or **⋮ → Settings** (options flow).
+   (reconfigure) or **⋮ → Settings** (options flow). The same
+   place, **Settings → Notifications**, holds the built-in
+   notifications about schedule changes and tomorrow's schedule
+   (Telegram and the Home Assistant app).
 
 
 ## Manual installation (fallback)
@@ -66,9 +74,23 @@ Good to know:
   at all), the ring is grey, and the center reads
   "АВАРІЙНІ ВІДКЛЮЧЕННЯ" (emergency outages) instead of
   "no outages planned".
-- The Dnipro CEK group key in Yasno may be `"1001.1"`, not `"1.1"` —
-  not confirmed with live JSON; the setup wizard will show an error
-  for a wrong key.
+- The Dnipro CEK group key in Yasno comes from the API's live
+  response — the wizard's group list is built from the source
+  itself, so a wrong key cannot be picked.
+
+## Home address (Kyiv and Dnipro)
+
+For Yasno regions (Kyiv, Dnipro) you do not need to know the
+group — your home address is enough. In the wizard pick
+**"By home address"** and go through the steps: search the
+street → pick the street from the list → search the house →
+pick the house from the list. The group is found automatically
+via the public Yasno API and shown before finishing (for
+example, Kyiv, Khreshchatyk St 1 — group 19.1). The entry title
+keeps the address, and the group is verified with a live
+schedule request, just like a manually entered one. Address
+mode is not available for GPV regions — there, only the queue
+list is offered.
 
 ## Regions and sources
 
@@ -109,11 +131,21 @@ Example: `examples/lovelace-card.yaml`.
 
 ## Notifications
 
+- **Built-in** (main path): **Devices & services →
+  Power Outage Clock → ⋮ → Settings → Notifications** —
+  enable/disable, the Telegram service and the Home Assistant
+  app service (dropdowns with the `notify.*` services that
+  actually exist in your Home Assistant). On a schedule change
+  (`diff`) or when tomorrow's schedule appears (`appeared`) the
+  integration itself sends the message, with the same text as
+  the blueprint. The same change is never notified twice.
 - Blueprint: `blueprints/automation/power_outage_clock/notify.yaml` —
-  on schedule change (`diff`) or when tomorrow's schedule appears
-  (`appeared`), sends to Telegram and as a push to the Home Assistant
-  app. Import: **Settings → Automations & scenes → Blueprints →
+  the same event, but as a separate automation. Import:
+  **Settings → Automations & scenes → Blueprints →
   Import blueprint**.
+
+  Note: the built-in notifications and the blueprint automation
+  together will send each message twice. Enable one of them.
 - Ready automations without a blueprint:
   `examples/notify-automations.yaml`.
 - Binary sensor "Electricity": `examples/electricity-binary-sensor.yaml`.

@@ -69,15 +69,35 @@ def main():
         "sensor.py",
         "const.py",
         "parsers.py",
+        "yasno_address.py",
         "manifest.json",
         "strings.json",
         "frontend/__init__.py",
         "frontend/power-outage-schedule-clock-card.js",
         "translations/en.json",
         "translations/uk.json",
+        "brand/icon.png",
+        "brand/icon@2x.png",
     ]
     for rel in required:
         check(f"файл: {rel}", (comp / rel).is_file())
+
+    def _png_size(path):
+        data = path.read_bytes()
+        if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
+            return None
+        width = int.from_bytes(data[16:20], "big")
+        height = int.from_bytes(data[20:24], "big")
+        return width, height
+
+    check(
+        "brand/icon.png: 256x256",
+        _png_size(comp / "brand" / "icon.png") == (256, 256),
+    )
+    check(
+        "brand/icon@2x.png: 512x512",
+        _png_size(comp / "brand" / "icon@2x.png") == (512, 512),
+    )
 
     card_frontend = comp / "frontend" / "power-outage-schedule-clock-card.js"
     card_www = ROOT / "www" / "power-outage-schedule-clock-card.js"

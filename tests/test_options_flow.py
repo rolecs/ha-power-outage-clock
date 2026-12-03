@@ -1,5 +1,9 @@
 """Живий тест: потік налаштувань (шестерня запису) на HA 2026.11.
 
+Options flow — меню «Розклад» / «Сповіщення»:
+- гілка розкладу: область -> випадаючий список груп -> сповіщення;
+- гілка сповіщень: одразу крок сповіщень, налаштування розкладу
+  зберігаються.
 Відтворює помилку 500 при відкритті «Налаштувати»: OptionsFlow
 у HA 2026.11 не має атрибута _config_entry — запис доступний
 тільки через властивість config_entry.
@@ -16,6 +20,9 @@ from custom_components.power_outage_clock.const import (
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
+    CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_MOBILE_APP,
+    CONF_NOTIFY_TELEGRAM,
     CONF_REGION,
     CONF_SCAN_INTERVAL,
     CONF_USE_CUSTOM_SOURCE,
@@ -48,7 +55,24 @@ async def _setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.async_block_till_done()
 
 
-async def test_options_flow_opens_and_saves(
+async def _open_menu(hass: HomeAssistant, entry: MockConfigEntry):
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    return result
+
+
+async def _choose(
+    hass: HomeAssistant, flow_id: str, step_id: str
+):
+    result = await hass.config_entries.options.async_configure(
+        flow_id, {"next_step_id": step_id}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == step_id
+    return result
+
+
+async def test_options_flow_schedule_branch_saves(
     hass: HomeAssistant, enable_custom_integrations, aioclient_mock
 ):
     text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
@@ -58,18 +82,30 @@ async def test_options_flow_opens_and_saves(
     entry.add_to_hass(hass)
     await _setup_entry(hass, entry)
 
-    # Відкрити «Налаштувати» (шестерня запису).
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
-
-    # Змінити чергу 3.2 -> 1.1 і зберегти.
+    result = await _open_menu(hass, entry)
+    result = await _choose(hass, result["flow_id"], "schedule")
+    # Змінити чергу 3.2 -> 1.1 (список груп — з джерела).
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
             CONF_REGION: "vinnytsia",
-            CONF_GROUP: "1.1",
-            CONF_SCAN_INTERVAL: 15,
             CONF_USE_CUSTOM_SOURCE: False,
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "group"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_GROUP: "1.1", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "notify"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NOTIFY_ENABLED: False,
+            CONF_NOTIFY_TELEGRAM: "",
+            CONF_NOTIFY_MOBILE_APP: "",
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -77,3 +113,39 @@ async def test_options_flow_opens_and_saves(
 
     state = hass.states.get("sensor.power_outage_schedule")
     assert state is not None and state.state == "1.1 черга"
+
+
+async def test_options_flow_notify_branch_preserves_schedule(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
+    aioclient_mock.get(VINNYTSIA_URL, text=text)
+
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data())
+    entry.add_to_hass(hass)
+    await _setup_entry(hass, entry)
+
+    # Служба notify.telegram має існувати, інакше випадаючий список
+    # у кроці сповіщень її не запропонує.
+    hass.services.async_register("notify", "telegram", lambda call: None)
+
+    result = await _open_menu(hass, entry)
+    result = await _choose(hass, result["flow_id"], "notify")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NOTIFY_ENABLED: True,
+            CONF_NOTIFY_TELEGRAM: "notify.telegram",
+            CONF_NOTIFY_MOBILE_APP: "",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    assert entry.options[CONF_NOTIFY_ENABLED] is True
+    assert entry.options[CONF_NOTIFY_TELEGRAM] == "notify.telegram"
+    # Налаштування розкладу не затерлися.
+    assert entry.options[CONF_REGION] == "vinnytsia"
+    assert entry.options[CONF_GROUP] == "3.2"
+    state = hass.states.get("sensor.power_outage_schedule")
+    assert state is not None and state.state == "3.2 черга"

@@ -1,0 +1,315 @@
+"""Живий тест: багатосторінковий config flow на HA 2026.11.
+
+- GPV: область -> випадаючий список груп з джерела -> запис.
+- Yasno за адресою: область -> режим -> вулиця -> будинок ->
+  група 19.1 визначається сама -> запис з адресою в заголовку.
+- Yasno за групою: область -> режим -> список груп -> запис.
+- Своє джерело: область -> URL+формат -> список груп -> запис.
+- Дублікат (та сама область+група) — abort.
+"""
+
+import re
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.power_outage_clock.const import (
+    CONF_CUSTOM_FORMAT,
+    CONF_CUSTOM_URL,
+    CONF_GROUP,
+    CONF_HOUSE_ID,
+    CONF_HOUSE_QUERY,
+    CONF_MODE,
+    CONF_REGION,
+    CONF_SCAN_INTERVAL,
+    CONF_STREET_ID,
+    CONF_STREET_QUERY,
+    CONF_USE_CUSTOM_SOURCE,
+    DOMAIN,
+    MODE_ADDRESS,
+    MODE_GROUP,
+)
+
+VINNYTSIA_URL = (
+    "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/"
+    "main/data/Vinnytsiaoblenerho.json"
+)
+KYIV_URL = (
+    "https://app.yasno.ua/api/blackout-service/public/shutdowns/"
+    "regions/25/dsos/902/planned-outages"
+)
+ADDRESS_BASE = (
+    "https://app.yasno.ua/api/blackout-service/public/shutdowns/addresses/v2"
+)
+CUSTOM_URL = "https://example.com/gpv.json"
+
+
+@pytest.fixture(autouse=True)
+def _mock_frontend_registration():
+    """Створення запису через flow запускає async_setup інтеграції,
+    а він — реєстрацію картки в Lovelace (таймер call_later на
+    перевірку ресурсів). Мокаємо реєстрацію, як у решті тестів,
+    щоб після тесту не лишався таймер."""
+    with patch(
+        "custom_components.power_outage_clock.JSModuleRegistration.async_register",
+        new=AsyncMock(),
+    ):
+        yield
+
+
+def _sample(name: str) -> str:
+    return (Path(__file__).parent / "samples" / name).read_text(encoding="utf-8")
+
+
+async def _start_flow(hass: HomeAssistant):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    return result
+
+
+async def _configure(hass: HomeAssistant, flow_id: str, data: dict):
+    return await hass.config_entries.flow.async_configure(flow_id, data)
+
+
+async def test_config_flow_gpv_group_dropdown(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    aioclient_mock.get(VINNYTSIA_URL, text=_sample("gpv-vinnytsia.json"))
+
+    result = await _start_flow(hass)
+    # Крок 1: область. Далі одразу крок групи — список з джерела.
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "group"
+
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_GROUP: "1.1", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Вінницька область 1.1"
+    assert result["data"][CONF_GROUP] == "1.1"
+    assert result["data"][CONF_REGION] == "vinnytsia"
+
+
+async def test_config_flow_duplicate_aborts(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    aioclient_mock.get(VINNYTSIA_URL, text=_sample("gpv-vinnytsia.json"))
+    MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_REGION: "vinnytsia",
+            CONF_GROUP: "1.1",
+            CONF_SCAN_INTERVAL: 15,
+            CONF_USE_CUSTOM_SOURCE: False,
+            CONF_CUSTOM_URL: "",
+            CONF_CUSTOM_FORMAT: "gpv",
+        },
+        unique_id="vinnytsia:1.1:builtin",
+    ).add_to_hass(hass)
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "group"
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_GROUP: "1.1", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_config_flow_yasno_by_address(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    aioclient_mock.get(KYIV_URL, text=_sample("yasno-kyiv-19.json"))
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/streets.*"),
+        json=[{"id": 907, "value": "вул. Хрещатик"}],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/houses.*"),
+        json=[{"id": 41682, "value": "1"}, {"id": 41683, "value": "1/2"}],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/group.*"),
+        json={"group": 19, "subgroup": 1},
+    )
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "kyiv", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "mode"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_MODE: MODE_ADDRESS}
+    )
+    assert result["step_id"] == "street_query"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_STREET_QUERY: "Хрещатик"}
+    )
+    assert result["step_id"] == "street"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_STREET_ID: "907"}
+    )
+    assert result["step_id"] == "house_query"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1"}
+    )
+    assert result["step_id"] == "house"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_HOUSE_ID: "41682"}
+    )
+    assert result["step_id"] == "confirm_address"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_SCAN_INTERVAL: 15}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Київ, вул. Хрещатик 1 — 19.1"
+    assert result["data"][CONF_GROUP] == "19.1"
+    assert result["data"]["address_street"] == "вул. Хрещатик"
+    assert result["data"]["address_house"] == "1"
+
+
+async def test_config_flow_yasno_by_group(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    aioclient_mock.get(KYIV_URL, text=_sample("yasno-kyiv-19.json"))
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "kyiv", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "mode"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_MODE: MODE_GROUP}
+    )
+    assert result["step_id"] == "group"
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_GROUP: "19.1", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Київ 19.1"
+
+
+async def test_config_flow_custom_source(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    aioclient_mock.get(CUSTOM_URL, text=_sample("gpv-vinnytsia.json"))
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: True},
+    )
+    assert result["step_id"] == "custom"
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_CUSTOM_URL: CUSTOM_URL, CONF_CUSTOM_FORMAT: "gpv"},
+    )
+    assert result["step_id"] == "group"
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_GROUP: "3.2", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CUSTOM_URL] == CUSTOM_URL
+
+
+async def test_config_flow_source_unreachable(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    aioclient_mock.get(VINNYTSIA_URL, status=500)
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    # Список груп не отримано — помилка на кроці області.
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_config_flow_reconfigure(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    aioclient_mock.get(VINNYTSIA_URL, text=_sample("gpv-vinnytsia.json"))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_REGION: "vinnytsia",
+            CONF_GROUP: "3.2",
+            CONF_SCAN_INTERVAL: 15,
+            CONF_USE_CUSTOM_SOURCE: False,
+            CONF_CUSTOM_URL: "",
+            CONF_CUSTOM_FORMAT: "gpv",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": entry.entry_id,
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "group"
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_GROUP: "1.1", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    assert entry.data[CONF_GROUP] == "1.1"
+    state = hass.states.get("sensor.power_outage_schedule")
+    assert state is not None and state.state == "1.1 черга"

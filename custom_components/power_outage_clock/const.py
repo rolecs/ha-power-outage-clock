@@ -11,6 +11,28 @@ CONF_USE_CUSTOM_SOURCE = "use_custom_source"
 CONF_CUSTOM_URL = "custom_url"
 CONF_CUSTOM_FORMAT = "custom_format"
 
+# Адреса будинку (режим Yasno «за адресою»): вулиця і будинок
+# окремо, щоб показати їх у заголовку запису.
+CONF_ADDRESS_STREET = "address_street"
+CONF_ADDRESS_HOUSE = "address_house"
+
+# Сповіщення (options flow): увімкнути/вимкнути і служби notify.*.
+# Порожній рядок — «не надсилати».
+CONF_NOTIFY_ENABLED = "notify_enabled"
+CONF_NOTIFY_TELEGRAM = "notify_telegram"
+CONF_NOTIFY_MOBILE_APP = "notify_mobile_app"
+
+# Режим вибору групи для Yasno-областей: вручну або за адресою.
+CONF_MODE = "mode"
+MODE_GROUP = "group"
+MODE_ADDRESS = "address"
+
+# Текстові поля пошуку в режимі «за адресою» і вибір зі списків.
+CONF_STREET_QUERY = "street_query"
+CONF_STREET_ID = "street_id"
+CONF_HOUSE_QUERY = "house_query"
+CONF_HOUSE_ID = "house_id"
+
 DEFAULT_SCAN_INTERVAL = 15
 MIN_SCAN_INTERVAL = 5
 MAX_SCAN_INTERVAL = 60
@@ -158,6 +180,18 @@ def region_source(region: str) -> tuple[str, str]:
         )
         return url, FORMAT_YASNO
     return info["url"], FORMAT_GPV
+
+
+def is_yasno_region(region: str) -> bool:
+    """Чи область на Yasno: для неї доступний режим «за адресою»."""
+    info = REGIONS.get(region)
+    return bool(info) and info["format"] == FORMAT_YASNO
+
+
+def yasno_ids(region: str) -> tuple[int, int]:
+    """(region_id, dso_id) Yasno-області для API адрес."""
+    info = REGIONS[region]
+    return int(info["yasno_region_id"]), int(info["yasno_dso_id"])
 
 
 def resolve_source(
