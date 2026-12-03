@@ -9,6 +9,9 @@
 - yasno-dnipro.json — ЖИВИЙ JSON Yasno Дніпро DnEM (regions/3/dsos/301)
   за 02.12.2026, групи 1.1 і 3.1. Група 1.1 сьогодні: Definite
   07:00–10:30 і 16:00–19:30; завтра — WaitingForSchedule.
+- yasno-kyiv-emergency.json — ЖИВИЙ JSON Yasno Київ (regions/25/dsos/902)
+  за 02.12.2026, обрізано до груп 1.1/2.1/3.1: сьогодні і завтра —
+  статус EmergencyShutdowns, слотів нема взагалі (updatedOn 09:44).
 
 Запуск: python3 tests/test_parsers.py   (з кореня репозиторія)
 """
@@ -76,10 +79,14 @@ def test_const():
             "Vinnytsiaoblenerho.json"
         ),
     )
+    manifest_version = json.loads(
+        (ROOT / "custom_components" / "power_outage_clock" / "manifest.json")
+        .read_text(encoding="utf-8")
+    )["version"]
     check(
         "const: версія з manifest.json",
-        INTEGRATION_VERSION == "0.1.6",
-        INTEGRATION_VERSION,
+        INTEGRATION_VERSION == manifest_version,
+        f"const={INTEGRATION_VERSION} manifest={manifest_version}",
     )
 
 
@@ -235,6 +242,49 @@ def test_yasno():
     )
 
 
+def test_yasno_emergency():
+    """Київ 02.12.2026: EmergencyShutdowns, слотів нема взагалі.
+
+    До виправлення парсер давав усі "1" (available) — годинник
+    показував «ВІДКЛЮЧЕНЬ НЕ ЗАПЛАНОВАНО» при аварійних відключеннях.
+    Тепер день невідомий ("?"), а day_status несе справжній статус.
+    """
+    doc = load("yasno-kyiv-emergency.json")
+    now = datetime(2026, 12, 2, 19, 45, tzinfo=KYIV)
+    for group in ("1.1", "2.1", "3.1"):
+        parsed = parse_yasno(doc, group, now=now)
+        check(
+            f"yasno-emergency: {group} — день невідомий, не available",
+            parsed["halves"]["today"] == "?" * 48,
+            parsed["halves"]["today"],
+        )
+        check(
+            f"yasno-emergency: {group} — усі 24 години possible, сьогодні і завтра",
+            stats_for_days(parsed["days"])
+            == [
+                {"date": "ср 02.12", "confirmed": 0, "possible": 24, "available": 0},
+                {"date": "чт 03.12", "confirmed": 0, "possible": 24, "available": 0},
+            ],
+            repr(stats_for_days(parsed["days"])),
+        )
+        check(
+            f"yasno-emergency: {group} — day_status EmergencyShutdowns",
+            parsed["day_status"]
+            == {"today": "EmergencyShutdowns", "tomorrow": "EmergencyShutdowns"},
+            repr(parsed["day_status"]),
+        )
+        check(
+            f"yasno-emergency: {group} — lastUpdate 09:44",
+            parsed["last_update"] == "02.12.2026 09:44",
+            parsed["last_update"],
+        )
+
+
+def test_all_checks_passed():
+    """Підсумок для pytest: check() лише накопичує FAILURES."""
+    assert not FAILURES, f"не пройшли перевірки: {FAILURES}"
+
+
 def test_errors():
     gpv = load("gpv-vinnytsia.json")
     yasno = load("yasno-dnipro.json")
@@ -264,6 +314,7 @@ def main():
     test_gpv_second_run(prev, prev_slivers)
     test_gpv_21h_rule()
     test_yasno()
+    test_yasno_emergency()
     test_errors()
     print()
     if FAILURES:

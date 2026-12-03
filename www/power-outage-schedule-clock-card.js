@@ -10,6 +10,9 @@ class PowerOutageScheduleClockCard extends HTMLElement {
     this.attachShadow({ mode: 'open' });
     this._config = {};
     this.scheduleData = { today: [], tomorrow: [] };
+    // Статус дня від Yasno (EmergencyShutdowns тощо) — null, поки
+    // дані не отримано. Картка показує аварійний режим окремо.
+    this.dayStatus = null;
     // Смужки історії змін ({ today: [48 списків], tomorrow: [48 списків] })
     // — з атрибута slivers сутності (сенсор рахує їх зі своїх попередніх даних).
     this.slivers = { today: [], tomorrow: [] };
@@ -352,6 +355,8 @@ class PowerOutageScheduleClockCard extends HTMLElement {
         lastUpdate: result.lastUpdate,
         queue: String(queueRaw).split(' ')[0] || '2.1'
       };
+      // Статус дня від Yasno (EmergencyShutdowns тощо).
+      this.dayStatus = (result.data && result.data.dayStatus) || null;
 
       this._renderRing();
       this._renderStats();
@@ -666,6 +671,31 @@ class PowerOutageScheduleClockCard extends HTMLElement {
     // ДО ВВІМКНЕННЯ всередині нього (рішення користувача 2026-11-09).
     const isOutage = current === 'off' || current === 'maybe';
     const isOutageStatus = (st) => st === 'off' || st === 'maybe';
+    // Аварійні відключення: Yasno не публікує плановий графік,
+    // кільце сіре (день невідомий). По центру — прямий текст
+    // замість відліку: відлік до півночі був би брехнею.
+    if (this.dayStatus && this.dayStatus.today === 'EmergencyShutdowns') {
+      if (this.statusLabel) {
+        this.statusLabel.textContent = '';
+        if (this.countdownDisplay) {
+          const NS = 'http://www.w3.org/2000/svg';
+          this.countdownDisplay.textContent = '';
+          this.countdownDisplay.style.fill = '#ef4444';
+          this.countdownDisplay.style.fontSize = '28px';
+          const line1 = document.createElementNS(NS, 'tspan');
+          line1.setAttribute('x', '275');
+          line1.setAttribute('y', '276');
+          line1.textContent = 'АВАРІЙНІ';
+          const line2 = document.createElementNS(NS, 'tspan');
+          line2.setAttribute('x', '275');
+          line2.setAttribute('dy', '1.2em');
+          line2.textContent = 'ВІДКЛЮЧЕННЯ';
+          this.countdownDisplay.appendChild(line1);
+          this.countdownDisplay.appendChild(line2);
+        }
+      }
+      return;
+    }
     let total = 0;
     let cH = h;
     let cM = m;

@@ -61,9 +61,11 @@ Good to know:
   "not published yet", not guaranteed power. Tomorrow counts as
   known only when some queue has an outage tomorrow or the Kyiv
   time is ≥ 21:00.
-- A Yasno day with status `EmergencyShutdowns` is treated as
-  "no planned outages", and tomorrow with that status as unknown
-  (so the clock does not show power where there is none).
+- A Yasno day with status `EmergencyShutdowns` means emergency
+  outages: there is no planned schedule (Yasno returns no slots
+  at all), the ring is grey, and the center reads
+  "АВАРІЙНІ ВІДКЛЮЧЕННЯ" (emergency outages) instead of
+  "no outages planned".
 - The Dnipro CEK group key in Yasno may be `"1001.1"`, not `"1.1"` —
   not confirmed with live JSON; the setup wizard will show an error
   for a wrong key.

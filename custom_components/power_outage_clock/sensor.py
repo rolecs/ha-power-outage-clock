@@ -124,6 +124,9 @@ class PowerOutageClockSensor(
                 "startTime": None,
                 "estimatedRestoration": None,
                 "days": data["days"],
+                # Статус дня від Yasno (у GPV нема — None). Картка
+                # показує аварійний режим окремим текстом.
+                "dayStatus": data.get("day_status"),
             },
             "lastUpdate": data["last_update"],
             "queue": data["group"],

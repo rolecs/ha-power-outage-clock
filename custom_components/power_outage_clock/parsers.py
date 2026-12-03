@@ -258,9 +258,25 @@ def parse_gpv(doc: dict, group: str, now: datetime | None = None) -> dict:
     }
 
 
-def _yasno_halves(day: dict) -> str:
+def _yasno_halves(day: dict, *, is_today: bool) -> str:
     """Слоти Yasno (хвилини від початку доби) -> 48 півгодин."""
     slots = day.get("slots") or []
+    status = day.get("status")
+    if status == "EmergencyShutdowns":
+        # Аварійні відключення: планового графіка нема, і у відповіді
+        # слотів взагалі нема (перевірено живцем 02.12.2026: Київ,
+        # статус EmergencyShutdowns, слотів нема, updatedOn 09:44).
+        # День невідомий ("?" * 48), а не «світло весь день» — інакше
+        # годинник бреше «ВІДКЛЮЧЕНЬ НЕ ЗАПЛАНОВАНО».
+        return "?" * 48
+    if not slots:
+        # Слотів нема, але це не аварія. Завтра зі статусом
+        # WaitingForSchedule — графік ще не опубліковано: "1" * 48,
+        # щоб _days_from_halves пропустив день, як раніше.
+        # Сьогодні без слотів — день невідомий.
+        if not is_today and status == "WaitingForSchedule":
+            return "1" * 48
+        return "?" * 48
     chars = []
     for i in range(48):
         m0, m1 = i * 30, i * 30 + 30
@@ -310,12 +326,13 @@ def parse_yasno(doc: dict, group: str, now: datetime | None = None) -> dict:
         except ValueError:
             last_update = ""
     tomorrow_status = tomorrow.get("status")
-    tomorrow_halves = _yasno_halves(tomorrow)
+    today_halves = _yasno_halves(today, is_today=True)
+    tomorrow_halves = _yasno_halves(tomorrow, is_today=False)
     tomorrow_known = tomorrow_status == "ScheduleApplies" or "0" in tomorrow_halves
     # EmergencyShutdowns / WaitingForSchedule: планового графіка нема,
     # завтра не вважається відомим — інакше був би фейковий all-green.
     days = _days_from_halves(
-        _yasno_halves(today), tomorrow_halves, today_ts, tomorrow_known
+        today_halves, tomorrow_halves, today_ts, tomorrow_known
     )
     return {
         "group": group,
@@ -325,7 +342,13 @@ def parse_yasno(doc: dict, group: str, now: datetime | None = None) -> dict:
         "tomorrow_known": tomorrow_known,
         "today_ts": today_ts,
         "days": days,
-        "halves": {"today": _yasno_halves(today), "tomorrow": tomorrow_halves},
+        "halves": {"today": today_halves, "tomorrow": tomorrow_halves},
+        # Статус дня від Yasno (ScheduleApplies / WaitingForSchedule /
+        # EmergencyShutdowns) — картка показує аварійний режим окремо.
+        "day_status": {
+            "today": today.get("status"),
+            "tomorrow": tomorrow.get("status"),
+        },
     }
 
 
