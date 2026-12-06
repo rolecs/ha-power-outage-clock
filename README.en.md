@@ -34,8 +34,8 @@ The clock is inspired by
    Power Outage Clock** and follow the wizard: region (the
    integration picks its public source automatically); for Kyiv
    and Dnipro — a mode: **by group** (pick from the list) or
-   **by home address** (street → house, the group is found
-   automatically); queue (GPV) or group (Yasno) — a dropdown
+   **by home address** (settlement → street → house, the group
+   is found automatically); queue (GPV) or group (Yasno) — a dropdown
    built from the source's live response, e.g. `1.1`; poll
    interval (default 15 minutes); optionally your own source
    (URL + format `gpv` or `yasno`).
@@ -92,17 +92,19 @@ Good to know:
 
 For Yasno regions (Kyiv, Dnipro) you do not need to know the
 group — your home address is enough. In the wizard pick
-**"By home address"** and go through the steps: search the
+**"By home address"** and go through the steps: for regions
+with settlements (Dnipro) — first search the settlement and
+pick it from the list, then search the
 street → pick the street from the list → search the house →
 pick the house from the list. If a search returns exactly one
 match, the selection step is skipped. The group is found automatically
 via the public Yasno API and shown before finishing (for
-example, Kyiv, Khreshchatyk St 1 — group 19.1). The entry title
+example, Kyiv, Khreshchatyk St 1 — group 19.1; Dnipro, Dnipro city,
+Vinnitska St 1 — group 17.1). The entry title
 keeps the address, and the group is verified with a live
 schedule request, just like a manually entered one. If Yasno
 does not return a group for an address (no outage data for it —
-on 2026-12-06 this was the case for all checked Dnipro addresses,
-while Kyiv works), the wizard says so directly; then pick the
+404), the wizard says so directly; then pick the
 group manually in “By group” mode. Address
 mode is not available for GPV regions — there, only the queue
 list is offered.

@@ -17,8 +17,9 @@ CONF_USE_CUSTOM_SOURCE = "use_custom_source"
 CONF_CUSTOM_URL = "custom_url"
 CONF_CUSTOM_FORMAT = "custom_format"
 
-# Адреса будинку (режим Yasno «за адресою»): вулиця і будинок
-# окремо, щоб показати їх у заголовку запису.
+# Адреса будинку (режим Yasno «за адресою»): населений пункт,
+# вулиця і будинок окремо, щоб показати їх у заголовку запису.
+CONF_ADDRESS_CITY = "address_city"
 CONF_ADDRESS_STREET = "address_street"
 CONF_ADDRESS_HOUSE = "address_house"
 
@@ -34,6 +35,8 @@ MODE_GROUP = "group"
 MODE_ADDRESS = "address"
 
 # Текстові поля пошуку в режимі «за адресою» і вибір зі списків.
+CONF_CITY_QUERY = "city_query"
+CONF_CITY_ID = "city_id"
 CONF_STREET_QUERY = "street_query"
 CONF_STREET_ID = "street_id"
 CONF_HOUSE_QUERY = "house_query"

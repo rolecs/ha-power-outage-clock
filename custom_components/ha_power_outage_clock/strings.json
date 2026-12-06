@@ -12,6 +12,7 @@
       "no_groups": "The source returned no queues/groups. Check the source.",
       "no_streets": "No street found for this search. Try another spelling.",
       "no_houses": "No house found for this search. Try another number.",
+      "no_cities": "No settlement found for this search. Try another spelling.",
       "no_group_for_address": "Yasno did not return a group for this address. There may be no outage data for it — try another address or pick the group manually in “By group” mode."
     },
     "step": {
@@ -49,6 +50,20 @@
           "mode": "Group selection"
         }
       },
+      "city_query": {
+        "title": "Settlement",
+        "description": "Type the settlement name (e.g. Dnipro). If there is exactly one match, you go straight to the street step.",
+        "data": {
+          "city_query": "Settlement"
+        }
+      },
+      "city": {
+        "title": "Settlement",
+        "description": "Pick your settlement from the list.",
+        "data": {
+          "city_id": "Settlement"
+        }
+      },
       "street_query": {
         "title": "Street",
         "description": "Type the street name (e.g. Khreshchatyk). If there is exactly one match, you go straight to the house step.",
@@ -79,7 +94,7 @@
       },
       "confirm_address": {
         "title": "Your address",
-        "description": "Address: {street} {house}. Group found: {group}. Confirm to finish setup.",
+        "description": "Address: {city}{street} {house}. Group found: {group}. Confirm to finish setup.",
         "data": {
           "scan_interval": "Poll interval (minutes)"
         },
@@ -110,6 +125,7 @@
       "no_groups": "The source returned no queues/groups. Check the source.",
       "no_streets": "No street found for this search. Try another spelling.",
       "no_houses": "No house found for this search. Try another number.",
+      "no_cities": "No settlement found for this search. Try another spelling.",
       "no_group_for_address": "Yasno did not return a group for this address. There may be no outage data for it — try another address or pick the group manually in “By group” mode."
     },
     "step": {
@@ -151,6 +167,20 @@
           "mode": "Group selection"
         }
       },
+      "city_query": {
+        "title": "Settlement",
+        "description": "Type the settlement name (e.g. Dnipro). If there is exactly one match, you go straight to the street step.",
+        "data": {
+          "city_query": "Settlement"
+        }
+      },
+      "city": {
+        "title": "Settlement",
+        "description": "Pick your settlement from the list.",
+        "data": {
+          "city_id": "Settlement"
+        }
+      },
       "street_query": {
         "title": "Street",
         "description": "Type the street name (e.g. Khreshchatyk). If there is exactly one match, you go straight to the house step.",
@@ -181,7 +211,7 @@
       },
       "confirm_address": {
         "title": "Your address",
-        "description": "Address: {street} {house}. Group found: {group}. Confirm to finish setup.",
+        "description": "Address: {city}{street} {house}. Group found: {group}. Confirm to finish setup.",
         "data": {
           "scan_interval": "Poll interval (minutes)"
         },

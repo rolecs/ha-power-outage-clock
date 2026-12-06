@@ -7,11 +7,16 @@
 - режим «За групою»: живий запит джерела -> крок з випадаючим
   списком груп (список береться з самого джерела, а не вгадується)
   + інтервал опитування;
-- режим «За адресою» (тільки Yasno): пошук вулиці -> вибір вулиці
-  зі списку -> пошук будинку -> вибір будинку зі списку -> група
-  визначається сама через API адрес і показується перед
+- режим «За адресою» (тільки Yasno): для областей з населеними
+  пунктами — спочатку пошук населеного пункту і вибір зі списку
+  (прапорець hasCities з /regions), потім пошук вулиці -> вибір
+  вулиці зі списку -> пошук будинку -> вибір будинку зі списку ->
+  група визначається сама через API адрес і показується перед
   завершенням (+ інтервал). Якщо пошук повернув рівно один
   збіг — крок вибору пропускається і майстер іде одразу далі.
+  ID населеного пункту (cityId) передається у всі запити адрес —
+  без нього для областей з містами пошук дає дублікати з усієї
+  області, а визначення групи — 404.
 Група перевіряється живим запитом до джерела одразу на кроці
 групи/підтвердження: невідома група або недоступне джерело —
 помилка у формі, а не мовчазний порожній сенсор.
@@ -45,8 +50,11 @@ from homeassistant.helpers.selector import (
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .const import (
+    CONF_ADDRESS_CITY,
     CONF_ADDRESS_HOUSE,
     CONF_ADDRESS_STREET,
+    CONF_CITY_ID,
+    CONF_CITY_QUERY,
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
@@ -79,8 +87,10 @@ from .coordinator import async_fetch_groups, async_fetch_schedule, get_config_va
 from .yasno_address import (
     YasnoAddressError,
     YasnoAddressNotFoundError,
+    async_fetch_cities,
     async_fetch_group_by_address,
     async_fetch_houses,
+    async_fetch_regions,
     async_fetch_streets,
 )
 
@@ -183,6 +193,37 @@ def _mode_schema(defaults: dict[str, Any]) -> vol.Schema:
             ): SelectSelector(
                 SelectSelectorConfig(options=_mode_options())
             ),
+        }
+    )
+
+
+def _city_query_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку пошуку населеного пункту."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_CITY_QUERY,
+                default=defaults.get(CONF_CITY_QUERY, ""),
+            ): str,
+        }
+    )
+
+
+def _city_schema(
+    cities: list[dict], defaults: dict[str, Any]
+) -> vol.Schema:
+    """Схема кроку вибору населеного пункту зі знайдених."""
+    options = [
+        SelectOptionDict(label=c["value"], value=str(c["id"])) for c in cities
+    ]
+    default = defaults.get(CONF_CITY_ID)
+    default = str(default) if default is not None else options[0]["value"]
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_CITY_ID,
+                default=default,
+            ): SelectSelector(SelectSelectorConfig(options=options)),
         }
     )
 
@@ -349,6 +390,7 @@ def _all_defaults(entry: ConfigEntry | None) -> dict[str, Any]:
         (CONF_USE_CUSTOM_SOURCE, False),
         (CONF_CUSTOM_URL, ""),
         (CONF_CUSTOM_FORMAT, FORMAT_GPV),
+        (CONF_ADDRESS_CITY, ""),
         (CONF_ADDRESS_STREET, ""),
         (CONF_ADDRESS_HOUSE, ""),
         (CONF_NOTIFY_ENABLED, False),
@@ -367,6 +409,7 @@ class _FlowSteps:
 
     _data: dict[str, Any]
     _groups: list[str]
+    _cities: list[dict]
     _streets: list[dict]
     _houses: list[dict]
     _region_step_id: str
@@ -377,10 +420,16 @@ class _FlowSteps:
         super().__init__(*args, **kwargs)
         self._data = {}
         self._groups = []
+        self._cities = []
         self._streets = []
         self._houses = []
         self._region_step_id = "user"
         self._is_reconfigure = False
+
+    def _city_id(self) -> int | None:
+        """ID населеного пункту для API адрес (None — область без міст)."""
+        city_id = self._data.get(CONF_CITY_ID)
+        return int(city_id) if city_id is not None else None
 
     def _defaults(self) -> dict[str, Any]:
         """Поточні значення для форм."""
@@ -428,9 +477,9 @@ class _FlowSteps:
 
     async def _async_after_mode(self) -> ConfigFlowResult:
         """Після кроку режиму: за групою — список груп, за адресою —
-        пошук вулиці."""
+        населений пункт (де він є) або одразу пошук вулиці."""
         if self._data.get(CONF_MODE, MODE_GROUP) == MODE_ADDRESS:
-            return await self.async_step_street_query()
+            return await self._async_address_start()
         error = await self._async_load_groups()
         if error is not None:
             return self.async_show_form(
@@ -439,6 +488,93 @@ class _FlowSteps:
                 errors={"base": error},
             )
         return await self.async_step_group()
+
+    async def _async_address_start(self) -> ConfigFlowResult:
+        """Початок режиму «за адресою»: чи є в області населені пункти.
+
+        Прапорець hasCities — з живого /regions Yasno. Якщо міст
+        нема (Київ) — кроки міста пропускаються взагалі, cityId
+        нікуди не передається, поведінка як раніше. Якщо /regions
+        недоступний — помилка на кроці режиму.
+        """
+        region_id, _dso_id = yasno_ids(self._data[CONF_REGION])
+        try:
+            regions = await async_fetch_regions(self.hass)
+        except YasnoAddressError as err:
+            _LOGGER.warning("Не вдалося отримати області Yasno: %s", err)
+            return self.async_show_form(
+                step_id="mode",
+                data_schema=_mode_schema(self._defaults()),
+                errors={"base": "cannot_connect"},
+            )
+        region = next(
+            (r for r in regions if r.get("id") == region_id), None
+        )
+        if region is not None and region.get("hasCities"):
+            return await self.async_step_city_query()
+        return await self.async_step_street_query()
+
+    async def async_step_city_query(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок пошуку населеного пункту (режим «за адресою»).
+
+        Рівно один збіг — одразу до пошуку вулиці, без кроку вибору.
+        """
+        if user_input is not None:
+            self._data.update(user_input)
+            region_id, dso_id = yasno_ids(self._data[CONF_REGION])
+            try:
+                self._cities = await async_fetch_cities(
+                    self.hass,
+                    region_id,
+                    dso_id,
+                    user_input[CONF_CITY_QUERY],
+                )
+            except YasnoAddressError as err:
+                _LOGGER.warning(
+                    "Пошук населеного пункту не вдався: %s", err
+                )
+                return self.async_show_form(
+                    step_id="city_query",
+                    data_schema=_city_query_schema(self._defaults()),
+                    errors={"base": "cannot_connect"},
+                )
+            if not self._cities:
+                return self.async_show_form(
+                    step_id="city_query",
+                    data_schema=_city_query_schema(self._defaults()),
+                    errors={"base": "no_cities"},
+                )
+            if len(self._cities) == 1:
+                self._apply_city(str(self._cities[0]["id"]))
+                return await self.async_step_street_query()
+            return await self.async_step_city()
+        return self.async_show_form(
+            step_id="city_query",
+            data_schema=_city_query_schema(self._defaults()),
+        )
+
+    def _apply_city(self, city_id: str) -> None:
+        """Зафіксувати вибраний населений пункт в _data."""
+        label = next(
+            (c["value"] for c in self._cities if str(c["id"]) == city_id),
+            city_id,
+        )
+        self._data[CONF_CITY_ID] = int(city_id)
+        self._data[CONF_ADDRESS_CITY] = label
+
+    async def async_step_city(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок вибору населеного пункту зі знайдених."""
+        if user_input is not None:
+            self._apply_city(user_input[CONF_CITY_ID])
+            return await self.async_step_street_query()
+        return self.async_show_form(
+            step_id="city",
+            data_schema=_city_schema(self._cities, self._defaults()),
+        )
 
     async def _async_check_current(self) -> str | None:
         """Жива перевірка групи в _data проти джерела."""
@@ -498,6 +634,7 @@ class _FlowSteps:
                     region_id,
                     dso_id,
                     user_input[CONF_STREET_QUERY],
+                    city_id=self._city_id(),
                 )
             except YasnoAddressError as err:
                 _LOGGER.warning("Пошук вулиці не вдався: %s", err)
@@ -559,6 +696,7 @@ class _FlowSteps:
                     dso_id,
                     int(self._data[CONF_STREET_ID]),
                     user_input[CONF_HOUSE_QUERY],
+                    city_id=self._city_id(),
                 )
             except YasnoAddressError as err:
                 _LOGGER.warning("Пошук будинку не вдався: %s", err)
@@ -608,6 +746,7 @@ class _FlowSteps:
                 dso_id,
                 int(self._data[CONF_STREET_ID]),
                 int(self._data[CONF_HOUSE_ID]),
+                city_id=self._city_id(),
             )
         except YasnoAddressNotFoundError as err:
             # 404 — сервер відповів, але групи для цієї адреси
@@ -667,8 +806,15 @@ class _FlowSteps:
         )
 
     def _address_placeholders(self) -> dict[str, str]:
-        """Підстановки для кроку підтвердження адреси."""
+        """Підстановки для кроку підтвердження адреси.
+
+        Місто — з комою на кінці, коли воно є («м. Дніпро, »),
+        і порожнім рядком, коли нема (Київ): опис кроку
+        «Адреса: {city}{street} {house}...» в обох випадках чистий.
+        """
+        city = str(self._data.get(CONF_ADDRESS_CITY, ""))
         return {
+            "city": f"{city}, " if city else "",
             "street": str(self._data.get(CONF_ADDRESS_STREET, "")),
             "house": str(self._data.get(CONF_ADDRESS_HOUSE, "")),
             "group": str(self._data.get(CONF_GROUP, "")),
@@ -682,6 +828,8 @@ class _FlowSteps:
             self._data.update(user_input)
             # Режим «за групою»: адреса з попереднього налаштування
             # більше не діє.
+            self._data[CONF_ADDRESS_CITY] = ""
+            self._data[CONF_CITY_ID] = None
             self._data[CONF_ADDRESS_STREET] = ""
             self._data[CONF_ADDRESS_HOUSE] = ""
             error = await self._async_check_current()
@@ -730,6 +878,9 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
             self._data[CONF_MODE] = (
                 MODE_ADDRESS if self._data.get(CONF_ADDRESS_STREET) else MODE_GROUP
             )
+            self._data[CONF_CITY_QUERY] = self._data.get(
+                CONF_ADDRESS_CITY, ""
+            )
             self._data[CONF_STREET_QUERY] = self._data.get(
                 CONF_ADDRESS_STREET, ""
             )
@@ -775,6 +926,7 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
                 CONF_USE_CUSTOM_SOURCE,
                 CONF_CUSTOM_URL,
                 CONF_CUSTOM_FORMAT,
+                CONF_ADDRESS_CITY,
                 CONF_ADDRESS_STREET,
                 CONF_ADDRESS_HOUSE,
                 CONF_NOTIFY_ENABLED,
@@ -812,6 +964,9 @@ class HaPowerOutageClockConfigFlow(_FlowSteps, ConfigFlow, domain=DOMAIN):
             self._data = _all_defaults(entry)
             self._data[CONF_MODE] = (
                 MODE_ADDRESS if self._data.get(CONF_ADDRESS_STREET) else MODE_GROUP
+            )
+            self._data[CONF_CITY_QUERY] = self._data.get(
+                CONF_ADDRESS_CITY, ""
             )
             self._data[CONF_STREET_QUERY] = self._data.get(
                 CONF_ADDRESS_STREET, ""
@@ -853,6 +1008,7 @@ class HaPowerOutageClockConfigFlow(_FlowSteps, ConfigFlow, domain=DOMAIN):
             CONF_USE_CUSTOM_SOURCE: self._data[CONF_USE_CUSTOM_SOURCE],
             CONF_CUSTOM_URL: self._data.get(CONF_CUSTOM_URL, ""),
             CONF_CUSTOM_FORMAT: self._data.get(CONF_CUSTOM_FORMAT, FORMAT_GPV),
+            CONF_ADDRESS_CITY: self._data.get(CONF_ADDRESS_CITY, ""),
             CONF_ADDRESS_STREET: self._data.get(CONF_ADDRESS_STREET, ""),
             CONF_ADDRESS_HOUSE: self._data.get(CONF_ADDRESS_HOUSE, ""),
         }
@@ -860,8 +1016,10 @@ class HaPowerOutageClockConfigFlow(_FlowSteps, ConfigFlow, domain=DOMAIN):
         # підтвердження адреси; тут — тільки створення запису.
         region_name = REGIONS[data[CONF_REGION]]["name"]
         if data[CONF_ADDRESS_STREET]:
+            city = data.get(CONF_ADDRESS_CITY, "")
+            city_part = f"{city}, " if city else ""
             title = (
-                f"{region_name}, {data[CONF_ADDRESS_STREET]} "
+                f"{region_name}, {city_part}{data[CONF_ADDRESS_STREET]} "
                 f"{data[CONF_ADDRESS_HOUSE]} — {data[CONF_GROUP]}"
             )
         else:
