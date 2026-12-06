@@ -409,6 +409,131 @@ async def test_config_flow_yasno_address_no_streets(
     assert result["errors"] == {"base": "no_streets"}
 
 
+async def test_config_flow_yasno_address_group_not_found_from_list(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """/group повернув 404 після вибору будинку зі списку —
+    чесна помилка no_group_for_address, а не cannot_connect."""
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/streets.*"),
+        json=[{"id": 907, "value": "вул. Хрещатик"}],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/houses.*"),
+        json=[{"id": 41682, "value": "1"}, {"id": 41683, "value": "1/2"}],
+    )
+    aioclient_mock.get(re.compile(r"addresses/v2/group.*"), status=404)
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "kyiv", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    result = await _configure(
+        hass, result["flow_id"], {CONF_MODE: MODE_ADDRESS}
+    )
+    result = await _configure(
+        hass, result["flow_id"], {CONF_STREET_QUERY: "Хрещатик"}
+    )
+    assert result["step_id"] == "house_query"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1"}
+    )
+    assert result["step_id"] == "house"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_HOUSE_ID: "41682"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "house"
+    assert result["errors"] == {"base": "no_group_for_address"}
+
+
+async def test_config_flow_yasno_address_group_not_found_single_match(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """/group повернув 404 при авто-переході (один будинок) —
+    той самий крок house_query з no_group_for_address."""
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/streets.*"),
+        json=[{"id": 907, "value": "вул. Хрещатик"}],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/houses.*"),
+        json=[{"id": 41682, "value": "1"}],
+    )
+    aioclient_mock.get(re.compile(r"addresses/v2/group.*"), status=404)
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "kyiv", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    result = await _configure(
+        hass, result["flow_id"], {CONF_MODE: MODE_ADDRESS}
+    )
+    result = await _configure(
+        hass, result["flow_id"], {CONF_STREET_QUERY: "Хрещатик"}
+    )
+    assert result["step_id"] == "house_query"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "house_query"
+    assert result["errors"] == {"base": "no_group_for_address"}
+
+
+async def test_config_flow_yasno_address_group_connection_error(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """/group не відповідає (розрив з'єднання) — як раніше
+    cannot_connect, а не no_group_for_address.
+
+    AiohttpClientMocker тут не вміє кидати виняток з'єднання,
+    тому помилка інжектиться патчем fetch-функції; мапінг
+    ClientError -> YasnoAddressError покрито в test_yasno_address
+    (500) і тим самим except у _get_json.
+    """
+    from custom_components.ha_power_outage_clock.yasno_address import (
+        YasnoAddressError,
+    )
+
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/streets.*"),
+        json=[{"id": 907, "value": "вул. Хрещатик"}],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/houses.*"),
+        json=[{"id": 41682, "value": "1"}],
+    )
+
+    with patch(
+        "custom_components.ha_power_outage_clock.config_flow"
+        ".async_fetch_group_by_address",
+        side_effect=YasnoAddressError("boom"),
+    ):
+        result = await _start_flow(hass)
+        result = await _configure(
+            hass,
+            result["flow_id"],
+            {CONF_REGION: "kyiv", CONF_USE_CUSTOM_SOURCE: False},
+        )
+        result = await _configure(
+            hass, result["flow_id"], {CONF_MODE: MODE_ADDRESS}
+        )
+        result = await _configure(
+            hass, result["flow_id"], {CONF_STREET_QUERY: "Хрещатик"}
+        )
+        result = await _configure(
+            hass, result["flow_id"], {CONF_HOUSE_QUERY: "1"}
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "house_query"
+        assert result["errors"] == {"base": "cannot_connect"}
+
+
 async def test_config_flow_kyiv_defaults(
     hass: HomeAssistant, enable_custom_integrations, aioclient_mock
 ):

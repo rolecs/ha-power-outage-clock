@@ -99,7 +99,11 @@ match, the selection step is skipped. The group is found automatically
 via the public Yasno API and shown before finishing (for
 example, Kyiv, Khreshchatyk St 1 — group 19.1). The entry title
 keeps the address, and the group is verified with a live
-schedule request, just like a manually entered one. Address
+schedule request, just like a manually entered one. If Yasno
+does not return a group for an address (no outage data for it —
+on 2026-12-06 this was the case for all checked Dnipro addresses,
+while Kyiv works), the wizard says so directly; then pick the
+group manually in “By group” mode. Address
 mode is not available for GPV regions — there, only the queue
 list is offered.
 

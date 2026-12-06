@@ -35,6 +35,15 @@ class YasnoAddressError(Exception):
     """Помилка запиту до API адрес Yasno."""
 
 
+class YasnoAddressNotFoundError(YasnoAddressError):
+    """API адрес повернув 404: для цієї адреси даних нема.
+
+    Це не проблема з мережею (404 — відповідь сервера, а не
+    розрив з'єднання): наприклад, /group 06.12.2026 повертає 404
+    для всіх перевірених адрес Дніпра, а для Києва працює.
+    """
+
+
 async def _get_json(
     hass: HomeAssistant, url: str, params: dict[str, Any]
 ) -> Any:
@@ -43,6 +52,10 @@ async def _get_json(
     try:
         async with asyncio.timeout(30):
             async with session.get(url, params=params) as response:
+                if response.status == 404:
+                    raise YasnoAddressNotFoundError(
+                        f"Не знайдено (404): {url}"
+                    )
                 response.raise_for_status()
                 return await response.json()
     except (aiohttp.ClientError, asyncio.TimeoutError) as err:

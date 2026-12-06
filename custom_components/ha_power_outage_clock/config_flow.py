@@ -78,6 +78,7 @@ from .const import (
 from .coordinator import async_fetch_groups, async_fetch_schedule, get_config_value
 from .yasno_address import (
     YasnoAddressError,
+    YasnoAddressNotFoundError,
     async_fetch_group_by_address,
     async_fetch_houses,
     async_fetch_streets,
@@ -608,21 +609,29 @@ class _FlowSteps:
                 int(self._data[CONF_STREET_ID]),
                 int(self._data[CONF_HOUSE_ID]),
             )
+        except YasnoAddressNotFoundError as err:
+            # 404 — сервер відповів, але групи для цієї адреси
+            # в нього нема. Це не проблема з мережею, тому
+            # показуємо чесну помилку, а не cannot_connect.
+            _LOGGER.warning("Yasno не повернув групу для адреси: %s", err)
+            error_key = "no_group_for_address"
         except YasnoAddressError as err:
             _LOGGER.warning("Визначення групи за адресою не вдалося: %s", err)
-            if failed_step == "house":
-                return self.async_show_form(
-                    step_id="house",
-                    data_schema=_house_schema(self._houses, self._defaults()),
-                    errors={"base": "cannot_connect"},
-                )
+            error_key = "cannot_connect"
+        else:
+            self._data[CONF_GROUP] = group
+            return await self.async_step_confirm_address()
+        if failed_step == "house":
             return self.async_show_form(
-                step_id="house_query",
-                data_schema=_house_query_schema(self._defaults()),
-                errors={"base": "cannot_connect"},
+                step_id="house",
+                data_schema=_house_schema(self._houses, self._defaults()),
+                errors={"base": error_key},
             )
-        self._data[CONF_GROUP] = group
-        return await self.async_step_confirm_address()
+        return self.async_show_form(
+            step_id="house_query",
+            data_schema=_house_query_schema(self._defaults()),
+            errors={"base": error_key},
+        )
 
     async def async_step_house(
         self, user_input: dict[str, Any] | None = None

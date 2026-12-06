@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.ha_power_outage_clock.yasno_address import (
     YasnoAddressError,
+    YasnoAddressNotFoundError,
     async_fetch_group_by_address,
     async_fetch_houses,
     async_fetch_regions,
@@ -78,9 +79,26 @@ async def test_group_by_address(hass: HomeAssistant, aioclient_mock):
 
 
 async def test_group_not_found(hass: HomeAssistant, aioclient_mock):
+    """404 на /group — окремий YasnoAddressNotFoundError, а не
+    загальна помилка з'єднання (Дніпро, перевірено живцем 06.12)."""
     aioclient_mock.get(re.compile(r"addresses/v2/group.*"), status=404)
-    with pytest.raises(YasnoAddressError):
+    with pytest.raises(YasnoAddressNotFoundError):
         await async_fetch_group_by_address(hass, 25, 902, 907, 1)
+
+
+async def test_group_server_error(hass: HomeAssistant, aioclient_mock):
+    """500 на /group — звичайний YasnoAddressError, не NotFound."""
+    aioclient_mock.get(re.compile(r"addresses/v2/group.*"), status=500)
+    with pytest.raises(YasnoAddressError) as excinfo:
+        await async_fetch_group_by_address(hass, 25, 902, 907, 1)
+    assert not isinstance(excinfo.value, YasnoAddressNotFoundError)
+
+
+async def test_streets_not_found(hass: HomeAssistant, aioclient_mock):
+    """404 кидається з _get_json для всіх ендпоінтів, не тільки /group."""
+    aioclient_mock.get(re.compile(r"addresses/v2/streets.*"), status=404)
+    with pytest.raises(YasnoAddressNotFoundError):
+        await async_fetch_streets(hass, 25, 902, "Хрещатик")
 
 
 async def test_regions_bad_format(hass: HomeAssistant, aioclient_mock):

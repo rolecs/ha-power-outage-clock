@@ -11,7 +11,8 @@
       "unknown_group": "This queue/group is not in the source. Check the number and the source.",
       "no_groups": "The source returned no queues/groups. Check the source.",
       "no_streets": "No street found for this search. Try another spelling.",
-      "no_houses": "No house found for this search. Try another number."
+      "no_houses": "No house found for this search. Try another number.",
+      "no_group_for_address": "Yasno did not return a group for this address. There may be no outage data for it — try another address or pick the group manually in “By group” mode."
     },
     "step": {
       "user": {
@@ -108,7 +109,8 @@
       "unknown_group": "This queue/group is not in the source. Check the number and the source.",
       "no_groups": "The source returned no queues/groups. Check the source.",
       "no_streets": "No street found for this search. Try another spelling.",
-      "no_houses": "No house found for this search. Try another number."
+      "no_houses": "No house found for this search. Try another number.",
+      "no_group_for_address": "Yasno did not return a group for this address. There may be no outage data for it — try another address or pick the group manually in “By group” mode."
     },
     "step": {
       "init": {
