@@ -9,6 +9,7 @@ Options flow — меню «Розклад» / «Сповіщення»:
 тільки через властивість config_entry.
 """
 
+import pytest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -16,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.power_outage_clock.const import (
+from custom_components.ha_power_outage_clock.const import (
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
@@ -28,6 +29,14 @@ from custom_components.power_outage_clock.const import (
     CONF_USE_CUSTOM_SOURCE,
     DOMAIN,
 )
+
+
+@pytest.fixture(autouse=True)
+def _freeze_sample_date(freezer):
+    """Зразки даних за 02.12.2026: координатор відкидає дані старші
+    за 2 дні (STALE_AFTER), тому час заморожено на дату зразків."""
+    freezer.move_to("2026-12-02 15:00:00")
+    yield
 
 VINNYTSIA_URL = (
     "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/"
@@ -48,7 +57,7 @@ def _entry_data(group: str = "3.2"):
 
 async def _setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     with patch(
-        "custom_components.power_outage_clock.JSModuleRegistration.async_register",
+        "custom_components.ha_power_outage_clock.JSModuleRegistration.async_register",
         new=AsyncMock(),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -111,7 +120,7 @@ async def test_options_flow_schedule_branch_saves(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
 
-    state = hass.states.get("sensor.power_outage_schedule")
+    state = hass.states.get("sensor.ha_power_outage_schedule")
     assert state is not None and state.state == "1.1 черга"
 
 
@@ -147,5 +156,5 @@ async def test_options_flow_notify_branch_preserves_schedule(
     # Налаштування розкладу не затерлися.
     assert entry.options[CONF_REGION] == "vinnytsia"
     assert entry.options[CONF_GROUP] == "3.2"
-    state = hass.states.get("sensor.power_outage_schedule")
+    state = hass.states.get("sensor.ha_power_outage_schedule")
     assert state is not None and state.state == "3.2 черга"

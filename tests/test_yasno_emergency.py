@@ -5,13 +5,14 @@ Yasno повертає today/tomorrow без слотів взагалі. Сен
 день», і передати dayStatus далі в картку.
 """
 
+import pytest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.power_outage_clock.const import (
+from custom_components.ha_power_outage_clock.const import (
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
@@ -20,6 +21,14 @@ from custom_components.power_outage_clock.const import (
     CONF_USE_CUSTOM_SOURCE,
     DOMAIN,
 )
+
+
+@pytest.fixture(autouse=True)
+def _freeze_sample_date(freezer):
+    """Зразки даних за 02.12.2026: координатор відкидає дані старші
+    за 2 дні (STALE_AFTER), тому час заморожено на дату зразків."""
+    freezer.move_to("2026-12-02 15:00:00")
+    yield
 
 YASNO_KYIV_URL = (
     "https://app.yasno.ua/api/blackout-service/public/shutdowns/"
@@ -48,13 +57,13 @@ async def test_yasno_emergency_sensor(
     )
     entry.add_to_hass(hass)
     with patch(
-        "custom_components.power_outage_clock.JSModuleRegistration.async_register",
+        "custom_components.ha_power_outage_clock.JSModuleRegistration.async_register",
         new=AsyncMock(),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    state = hass.states.get("sensor.power_outage_schedule")
+    state = hass.states.get("sensor.ha_power_outage_schedule")
     assert state is not None and state.state == "1.1 черга"
     data = state.attributes["data"]
     assert data["dayStatus"] == {

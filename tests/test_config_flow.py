@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.power_outage_clock.const import (
+from custom_components.ha_power_outage_clock.const import (
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
@@ -56,7 +56,7 @@ def _mock_frontend_registration():
     перевірку ресурсів). Мокаємо реєстрацію, як у решті тестів,
     щоб після тесту не лишався таймер."""
     with patch(
-        "custom_components.power_outage_clock.JSModuleRegistration.async_register",
+        "custom_components.ha_power_outage_clock.JSModuleRegistration.async_register",
         new=AsyncMock(),
     ):
         yield
@@ -171,11 +171,7 @@ async def test_config_flow_yasno_by_address(
     result = await _configure(
         hass, result["flow_id"], {CONF_STREET_QUERY: "Хрещатик"}
     )
-    assert result["step_id"] == "street"
-
-    result = await _configure(
-        hass, result["flow_id"], {CONF_STREET_ID: "907"}
-    )
+    # Рівно одна вулиця — крок вибору вулиці пропущено, одразу будинок.
     assert result["step_id"] == "house_query"
 
     result = await _configure(
@@ -268,8 +264,11 @@ async def test_config_flow_source_unreachable(
 
 
 async def test_config_flow_reconfigure(
-    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock, freezer
 ):
+    # Зразок GPV за 02.12.2026: координатор відкидає дані старші
+    # за 2 дні, тому час заморожено на дату зразка.
+    freezer.move_to("2026-12-02 15:00:00")
     aioclient_mock.get(VINNYTSIA_URL, text=_sample("gpv-vinnytsia.json"))
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -311,5 +310,223 @@ async def test_config_flow_reconfigure(
     await hass.async_block_till_done()
 
     assert entry.data[CONF_GROUP] == "1.1"
-    state = hass.states.get("sensor.power_outage_schedule")
+    state = hass.states.get("sensor.ha_power_outage_schedule")
     assert state is not None and state.state == "1.1 черга"
+
+
+def _schema_defaults(schema) -> dict:
+    """Дефолти полів схеми форми (ключ -> значення)."""
+    return {str(marker): marker.default() for marker in schema.schema}
+
+
+def _add_dummy_entries(hass: HomeAssistant, count: int) -> None:
+    """Додати count записів у реєстр (тільки для підрахунку ліміту)."""
+    for i in range(count):
+        MockConfigEntry(
+            domain=DOMAIN,
+            unique_id=f"kyiv:{i + 1}.1:builtin",
+            data={
+                CONF_REGION: "kyiv",
+                CONF_GROUP: f"{i + 1}.1",
+                CONF_SCAN_INTERVAL: 15,
+                CONF_USE_CUSTOM_SOURCE: False,
+                CONF_CUSTOM_URL: "",
+                CONF_CUSTOM_FORMAT: "gpv",
+            },
+        ).add_to_hass(hass)
+
+
+async def test_config_flow_yasno_address_single_match_skips_both(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Адреса: по одному збігу вулиці і будинку — жодного кроку вибору."""
+    aioclient_mock.get(KYIV_URL, text=_sample("yasno-kyiv-19.json"))
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/streets.*"),
+        json=[{"id": 907, "value": "вул. Хрещатик"}],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/houses.*"),
+        json=[{"id": 41682, "value": "1"}],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/group.*"),
+        json={"group": 19, "subgroup": 1},
+    )
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "kyiv", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "mode"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_MODE: MODE_ADDRESS}
+    )
+    assert result["step_id"] == "street_query"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_STREET_QUERY: "Хрещатик"}
+    )
+    assert result["step_id"] == "house_query"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1"}
+    )
+    # Рівно один будинок — одразу підтвердження, група 19.1 знайдена.
+    assert result["step_id"] == "confirm_address"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_SCAN_INTERVAL: 15}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Київ, вул. Хрещатик 1 — 19.1"
+    assert result["data"][CONF_GROUP] == "19.1"
+
+
+async def test_config_flow_yasno_address_no_streets(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Адреса: 0 вулиць — помилка «не знайдено» на тому ж кроці."""
+    aioclient_mock.get(KYIV_URL, text=_sample("yasno-kyiv-19.json"))
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/streets.*"),
+        json=[],
+    )
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "kyiv", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    result = await _configure(
+        hass, result["flow_id"], {CONF_MODE: MODE_ADDRESS}
+    )
+    result = await _configure(
+        hass, result["flow_id"], {CONF_STREET_QUERY: "Неіснуюча"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "street_query"
+    assert result["errors"] == {"base": "no_streets"}
+
+
+async def test_config_flow_kyiv_defaults(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Дефолт скрізь — Київ і група 1.1."""
+    from custom_components.ha_power_outage_clock.config_flow import (
+        _all_defaults,
+    )
+
+    defaults = _all_defaults(None)
+    assert defaults[CONF_REGION] == "kyiv"
+    assert defaults[CONF_GROUP] == "1.1"
+
+    result = await _start_flow(hass)
+    assert _schema_defaults(result["data_schema"])[CONF_REGION] == "kyiv"
+
+    # Крок групи: дефолт — 1.1, якщо вона є в джерелі.
+    aioclient_mock.get(VINNYTSIA_URL, text=_sample("gpv-vinnytsia.json"))
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "group"
+    assert _schema_defaults(result["data_schema"])[CONF_GROUP] == "1.1"
+
+
+async def test_config_flow_max_clocks_aborts(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Ліміт: 10 записів — 11-й відхиляється з max_entries."""
+    from custom_components.ha_power_outage_clock.const import MAX_CLOCKS
+
+    assert MAX_CLOCKS == 10
+    _add_dummy_entries(hass, 10)
+    aioclient_mock.get(VINNYTSIA_URL, text=_sample("gpv-vinnytsia.json"))
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "group"
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_GROUP: "3.2", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "max_entries"
+
+
+async def test_config_flow_max_clocks_nine_creates(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Ліміт: 9 записів — 10-й ще створюється."""
+    _add_dummy_entries(hass, 9)
+    aioclient_mock.get(VINNYTSIA_URL, text=_sample("gpv-vinnytsia.json"))
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_GROUP: "3.2", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_GROUP] == "3.2"
+
+
+async def test_config_flow_reconfigure_ignores_max_clocks(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock, freezer
+):
+    """Ліміт: переналаштування існуючого запису при 10 записах — ок."""
+    # Зразок GPV за 02.12.2026: координатор відкидає дані старші
+    # за 2 дні, тому час заморожено на дату зразка.
+    freezer.move_to("2026-12-02 15:00:00")
+    _add_dummy_entries(hass, 9)
+    aioclient_mock.get(VINNYTSIA_URL, text=_sample("gpv-vinnytsia.json"))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_REGION: "vinnytsia",
+            CONF_GROUP: "3.2",
+            CONF_SCAN_INTERVAL: 15,
+            CONF_USE_CUSTOM_SOURCE: False,
+            CONF_CUSTOM_URL: "",
+            CONF_CUSTOM_FORMAT: "gpv",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={
+            "source": config_entries.SOURCE_RECONFIGURE,
+            "entry_id": entry.entry_id,
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "vinnytsia", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "group"
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_GROUP: "1.1", CONF_SCAN_INTERVAL: 15},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.data[CONF_GROUP] == "1.1"

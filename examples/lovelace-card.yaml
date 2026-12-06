@@ -1,2 +1,2 @@
-type: custom:power-outage-clock-card
-entity: sensor.power_outage_schedule
+type: custom:ha-power-outage-clock
+entity: sensor.ha_power_outage_schedule

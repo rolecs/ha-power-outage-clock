@@ -12,7 +12,7 @@ from unittest.mock import patch
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.power_outage_clock.const import (
+from custom_components.ha_power_outage_clock.const import (
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
@@ -24,11 +24,11 @@ from custom_components.power_outage_clock.const import (
     CONF_USE_CUSTOM_SOURCE,
     DOMAIN,
 )
-from custom_components.power_outage_clock.coordinator import (
-    PowerOutageClockCoordinator,
+from custom_components.ha_power_outage_clock.coordinator import (
+    HaPowerOutageClockCoordinator,
     format_notify_message,
 )
-from custom_components.power_outage_clock.parsers import parse_gpv
+from custom_components.ha_power_outage_clock.parsers import parse_gpv
 
 
 def test_format_notify_message():
@@ -105,7 +105,7 @@ async def test_maybe_notify_dedup(
     """
     entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(notify=True))
     entry.add_to_hass(hass)
-    coordinator = PowerOutageClockCoordinator(hass, entry)
+    coordinator = HaPowerOutageClockCoordinator(hass, entry)
     messages: list[str] = []
 
     async def _record(call):
@@ -155,7 +155,7 @@ async def test_coordinator_notifies_on_change_only(
     розклад наступного опитування — тиша."""
     entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(notify=True))
     entry.add_to_hass(hass)
-    coordinator = PowerOutageClockCoordinator(hass, entry)
+    coordinator = HaPowerOutageClockCoordinator(hass, entry)
     parsed_32, parsed_11 = _parsed_variants()
     messages: list[str] = []
 
@@ -165,7 +165,7 @@ async def test_coordinator_notifies_on_change_only(
     hass.services.async_register("notify", "telegram", _record)
 
     with patch(
-        "custom_components.power_outage_clock.coordinator.async_fetch_schedule",
+        "custom_components.ha_power_outage_clock.coordinator.async_fetch_schedule",
         side_effect=[parsed_32, parsed_11, parsed_11],
     ):
         await coordinator._async_update_data()  # перше: diff порожній
@@ -182,7 +182,7 @@ async def test_coordinator_no_notify_when_disabled(
 ):
     entry = MockConfigEntry(domain=DOMAIN, data=_entry_data(notify=False))
     entry.add_to_hass(hass)
-    coordinator = PowerOutageClockCoordinator(hass, entry)
+    coordinator = HaPowerOutageClockCoordinator(hass, entry)
     parsed_32, parsed_11 = _parsed_variants()
     messages: list[str] = []
 
@@ -192,7 +192,7 @@ async def test_coordinator_no_notify_when_disabled(
     hass.services.async_register("notify", "telegram", _record)
 
     with patch(
-        "custom_components.power_outage_clock.coordinator.async_fetch_schedule",
+        "custom_components.ha_power_outage_clock.coordinator.async_fetch_schedule",
         side_effect=[parsed_32, parsed_11],
     ):
         await coordinator._async_update_data()

@@ -1,6 +1,6 @@
 # Бінарний сенсор «Електропостачання» — чи є світло зараз.
 #
-# Читає атрибут data сенсора sensor.power_outage_schedule
+# Читає атрибут data сенсора sensor.ha_power_outage_schedule
 # (поточний день, слот поточної години) і вмикається, коли статус
 # слота — available. Можливе відключення (possible_disconnection)
 # рахується як «немає світла» — консервативно, щоб автоматизації
@@ -12,9 +12,9 @@
 template:
   - binary_sensor:
       - name: "Електропостачання"
-        unique_id: power_outage_clock_electricity
+        unique_id: ha_power_outage_clock_electricity
         state: >
-          {% set data = state_attr('sensor.power_outage_schedule', 'data') %}
+          {% set data = state_attr('sensor.ha_power_outage_schedule', 'data') %}
           {% if data is none or data.days is not defined %}
             true
           {% else %}

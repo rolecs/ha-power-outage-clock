@@ -1,3 +1,5 @@
+Home Assistant integration and Lovelace card showing power outage schedules as a clock: today and tomorrow, per queue/group or home address (Yasno, GPV), with notifications and schedule-change tracking.
+
 # Power Outage Clock for Home Assistant
 
 Power Outage Clock shows when the power will be on and off, as a
@@ -14,6 +16,14 @@ Yasno API. No key or authorization needed — a plain GET.
 The clock is inspired by
 [power-outage-schedule-card](https://github.com/strange-v/power-outage-schedule-card).
 
+> **Upgrading from 0.2.x — BREAKING (v0.3.0):** the package was
+> renamed (repository — `ha-power-outage-clock`, domain —
+> `ha_power_outage_clock`, card — `ha-power-outage-clock`,
+> sensor — `sensor.ha_power_outage_schedule`). After the update,
+> remove the old integration and add it again, and in your cards
+> change the type to `custom:ha-power-outage-clock` and the
+> entity to `sensor.ha_power_outage_schedule`.
+
 ## Installation (via the Marketplace)
 
 1. In Home Assistant open **Settings → Marketplace**
@@ -26,13 +36,13 @@ The clock is inspired by
    and Dnipro — a mode: **by group** (pick from the list) or
    **by home address** (street → house, the group is found
    automatically); queue (GPV) or group (Yasno) — a dropdown
-   built from the source's live response, e.g. `3.2`; poll
+   built from the source's live response, e.g. `1.1`; poll
    interval (default 15 minutes); optionally your own source
    (URL + format `gpv` or `yasno`).
 4. The card registers itself — nothing to add to resources
    manually. Then on a dashboard press **⋮ → Edit dashboard →
-   Add card → Power Outage Schedule Clock** and pick the
-   `sensor.power_outage_schedule` entity — the list shows only
+   Add card → Power Outage Clock** and pick the
+   `sensor.ha_power_outage_schedule` entity — the list shows only
    this package's sensors.
 5. Change region, queue, interval or source without reinstalling:
    **Devices & services → Power Outage Clock → Configure**
@@ -44,17 +54,17 @@ The clock is inspired by
 
 ## Manual installation (fallback)
 
-1. Copy `custom_components/power_outage_clock/` to
+1. Copy `custom_components/ha_power_outage_clock/` to
    `config/custom_components/` in your Home Assistant.
-2. Copy `www/power-outage-schedule-clock-card.js` to `config/www/`.
+2. Copy `www/ha-power-outage-clock.js` to `config/www/`.
 3. Add the Lovelace resource manually:
    **Settings → Dashboards → ⋮ → Resources → Add resource**,
-   URL `/local/power-outage-schedule-clock-card.js`, type module.
+   URL `/local/ha-power-outage-clock.js`, type module.
 4. Restart Home Assistant and add the integration as above.
 
 ## Sensor
 
-`sensor.power_outage_schedule` — one sensor per config entry.
+`sensor.ha_power_outage_schedule` — one sensor per config entry.
 State: the queue number, e.g. `3.2 queue`. The sensor holds the
 schedule for today and tomorrow, the time of the last source
 update, and the history of schedule changes: the card draws the
@@ -84,7 +94,8 @@ For Yasno regions (Kyiv, Dnipro) you do not need to know the
 group — your home address is enough. In the wizard pick
 **"By home address"** and go through the steps: search the
 street → pick the street from the list → search the house →
-pick the house from the list. The group is found automatically
+pick the house from the list. If a search returns exactly one
+match, the selection step is skipped. The group is found automatically
 via the public Yasno API and shown before finishing (for
 example, Kyiv, Khreshchatyk St 1 — group 19.1). The entry title
 keeps the address, and the group is verified with a live
@@ -118,13 +129,13 @@ and a format. Data must be in one of the two formats:
 
 ## Card
 
-`power-outage-schedule-clock-card.js` — entity mode only
-(`entity: sensor.power_outage_schedule`). Card settings in v1 are
+`ha-power-outage-clock.js` — entity mode only
+(`entity: sensor.ha_power_outage_schedule`). Card settings in v1 are
 YAML-based:
 
 ```yaml
-type: custom:power-outage-clock-card
-entity: sensor.power_outage_schedule
+type: custom:ha-power-outage-clock
+entity: sensor.ha_power_outage_schedule
 ```
 
 Example: `examples/lovelace-card.yaml`.
@@ -139,7 +150,7 @@ Example: `examples/lovelace-card.yaml`.
   (`diff`) or when tomorrow's schedule appears (`appeared`) the
   integration itself sends the message, with the same text as
   the blueprint. The same change is never notified twice.
-- Blueprint: `blueprints/automation/power_outage_clock/notify.yaml` —
+- Blueprint: `blueprints/automation/ha_power_outage_clock/notify.yaml` —
   the same event, but as a separate automation. Import:
   **Settings → Automations & scenes → Blueprints →
   Import blueprint**.

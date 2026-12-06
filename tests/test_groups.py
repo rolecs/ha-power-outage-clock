@@ -11,7 +11,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.power_outage_clock.coordinator import (
+from custom_components.ha_power_outage_clock.coordinator import (
     async_fetch_groups,
     groups_from_doc,
 )

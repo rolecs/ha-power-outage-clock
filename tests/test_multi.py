@@ -1,7 +1,7 @@
 """Живий тест: два записи з різними чергами — два сенсори.
 
-Перший запис отримує sensor.power_outage_schedule, другий —
-sensor.power_outage_schedule_2 (HA додає _2 при конфлікті).
+Перший запис отримує sensor.ha_power_outage_schedule, другий —
+sensor.ha_power_outage_schedule_2 (HA додає _2 при конфлікті).
 Авто-перейменування другого сенсора не чіпає: його ID не підпадає
 під шаблон старого довгого імені.
 
@@ -9,13 +9,14 @@ sensor.power_outage_schedule_2 (HA додає _2 при конфлікті).
 pytest-homeassistant-custom-component тієї ж версії, що й у ХА).
 """
 
+import pytest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.power_outage_clock.const import (
+from custom_components.ha_power_outage_clock.const import (
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
@@ -24,6 +25,14 @@ from custom_components.power_outage_clock.const import (
     CONF_USE_CUSTOM_SOURCE,
     DOMAIN,
 )
+
+
+@pytest.fixture(autouse=True)
+def _freeze_sample_date(freezer):
+    """Зразки даних за 02.12.2026: координатор відкидає дані старші
+    за 2 дні (STALE_AFTER), тому час заморожено на дату зразків."""
+    freezer.move_to("2026-12-02 15:00:00")
+    yield
 
 VINNYTSIA_URL = (
     "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/"
@@ -44,7 +53,7 @@ def _entry_data(group: str):
 
 async def _setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     with patch(
-        "custom_components.power_outage_clock.JSModuleRegistration.async_register",
+        "custom_components.ha_power_outage_clock.JSModuleRegistration.async_register",
         new=AsyncMock(),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -65,9 +74,9 @@ async def test_two_entries_two_sensors(
     entry2.add_to_hass(hass)
     await _setup_entry(hass, entry2)
 
-    s1 = hass.states.get("sensor.power_outage_schedule")
+    s1 = hass.states.get("sensor.ha_power_outage_schedule")
     assert s1 is not None and s1.state == "3.2 черга"
-    s2 = hass.states.get("sensor.power_outage_schedule_2")
+    s2 = hass.states.get("sensor.ha_power_outage_schedule_2")
     assert s2 is not None and s2.state == "1.1 черга"
     assert s1.attributes["data"]["days"][0]["type"] == "current"
     assert s2.attributes["data"]["days"][0]["type"] == "current"

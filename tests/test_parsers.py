@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Тести розбірників power_outage_clock (чистий Python, без Home Assistant).
+"""Тести розбірників ha_power_outage_clock (чистий Python, без Home Assistant).
 
 Прогоняють parsers.py і const.py на реальних зразках JSON
 (tests/samples/):
@@ -23,7 +23,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "custom_components" / "power_outage_clock"))
+sys.path.insert(0, str(ROOT / "custom_components" / "ha_power_outage_clock"))
 
 from const import (  # noqa: E402
     INTEGRATION_VERSION,
@@ -80,7 +80,7 @@ def test_const():
         ),
     )
     manifest_version = json.loads(
-        (ROOT / "custom_components" / "power_outage_clock" / "manifest.json")
+        (ROOT / "custom_components" / "ha_power_outage_clock" / "manifest.json")
         .read_text(encoding="utf-8")
     )["version"]
     check(

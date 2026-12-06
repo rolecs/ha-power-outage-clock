@@ -16,11 +16,12 @@
 """
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "custom_components" / "power_outage_clock"))
+sys.path.insert(0, str(ROOT / "custom_components" / "ha_power_outage_clock"))
 
 from const import INTEGRATION_VERSION  # noqa: E402
 
@@ -45,9 +46,9 @@ def main():
     check("hacs.json: homeassistant — мін. версія", bool(hacs.get("homeassistant")))
 
     manifest = load_json(
-        ROOT / "custom_components" / "power_outage_clock" / "manifest.json"
+        ROOT / "custom_components" / "ha_power_outage_clock" / "manifest.json"
     )
-    check("manifest: domain", manifest.get("domain") == "power_outage_clock")
+    check("manifest: domain", manifest.get("domain") == "ha_power_outage_clock")
     check("manifest: config_flow=true", manifest.get("config_flow") is True)
     check(
         "manifest: dependencies frontend+http",
@@ -61,7 +62,7 @@ def main():
     )
     check("manifest: iot_class", manifest.get("iot_class") == "cloud_polling")
 
-    comp = ROOT / "custom_components" / "power_outage_clock"
+    comp = ROOT / "custom_components" / "ha_power_outage_clock"
     required = [
         "__init__.py",
         "config_flow.py",
@@ -73,7 +74,7 @@ def main():
         "manifest.json",
         "strings.json",
         "frontend/__init__.py",
-        "frontend/power-outage-schedule-clock-card.js",
+        "frontend/ha-power-outage-clock.js",
         "translations/en.json",
         "translations/uk.json",
         "brand/icon.png",
@@ -99,8 +100,8 @@ def main():
         _png_size(comp / "brand" / "icon@2x.png") == (512, 512),
     )
 
-    card_frontend = comp / "frontend" / "power-outage-schedule-clock-card.js"
-    card_www = ROOT / "www" / "power-outage-schedule-clock-card.js"
+    card_frontend = comp / "frontend" / "ha-power-outage-clock.js"
+    card_www = ROOT / "www" / "ha-power-outage-clock.js"
     h1 = hashlib.sha256(card_frontend.read_bytes()).hexdigest()
     h2 = hashlib.sha256(card_www.read_bytes()).hexdigest()
     check("картка: копії frontend/ і www/ ідентичні", h1 == h2, f"{h1[:12]} vs {h2[:12]}")
@@ -109,8 +110,37 @@ def main():
     check("картка: без fetch(", "fetch(" not in text)
     check("картка: window.customCards.push", "window.customCards.push" in text)
     check(
-        "картка: тип power-outage-schedule-clock-card",
-        "power-outage-schedule-clock-card" in text,
+        "картка: тип ha-power-outage-clock",
+        "type: 'ha-power-outage-clock'" in text,
+    )
+    check(
+        "картка: без старого імені елемента",
+        "power-outage-clock-card" not in text,
+    )
+    check(
+        "картка: без старого імені сенсора",
+        re.search(r"(?<!ha_)power_outage_schedule", text) is None,
+    )
+    check(
+        "картка: редактор ha-power-outage-clock-editor",
+        "ha-power-outage-clock-editor" in text,
+    )
+
+    # brand/: тільки дві білі іконки, темного варіанта нема.
+    brand_files = sorted(p.name for p in (comp / "brand").iterdir())
+    check(
+        "brand/: тільки icon.png і icon@2x.png",
+        brand_files == ["icon.png", "icon@2x.png"],
+        str(brand_files),
+    )
+
+    # const.py: ліміт годинників.
+    const_text = (comp / "const.py").read_text(encoding="utf-8")
+    check("const: MAX_CLOCKS = 10", "MAX_CLOCKS = 10" in const_text)
+    check(
+        "manifest: версія 0.3.0",
+        manifest.get("version") == "0.3.0",
+        str(manifest.get("version")),
     )
 
     # strings.json і переклади — однаковий набір ключів верхнього рівня.

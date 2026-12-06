@@ -9,7 +9,7 @@ import re
 import pytest
 from homeassistant.core import HomeAssistant
 
-from custom_components.power_outage_clock.yasno_address import (
+from custom_components.ha_power_outage_clock.yasno_address import (
     YasnoAddressError,
     async_fetch_group_by_address,
     async_fetch_houses,

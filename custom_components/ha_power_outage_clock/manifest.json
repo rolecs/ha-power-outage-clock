@@ -1,0 +1,13 @@
+{
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
+  "domain": "ha_power_outage_clock",
+  "iot_class": "cloud_polling",
+  "min_hass_version": "2024.8.0",
+  "name": "Power Outage Clock",
+  "version": "0.3.0"
+}

@@ -1,0 +1,100 @@
+blueprint:
+  name: Power Outage Clock — сповіщення про зміну розкладу
+  description: >
+    Коли розклад відключень змінюється (атрибут diff) або з'являється
+    графік на завтра (атрибут appeared), надсилає повідомлення
+    в Telegram і пушем у застосунок Home Assistant.
+    Працює з сенсором інтеграції ha_power_outage_clock
+    (sensor.ha_power_outage_schedule).
+  domain: automation
+  input:
+    schedule_sensor:
+      name: Сенсор розкладу
+      description: Сенсор інтеграції Power Outage Clock.
+      default: sensor.ha_power_outage_schedule
+      selector:
+        entity:
+          domain: sensor
+    telegram_service:
+      name: Служба Telegram
+      description: >
+        Служба сповіщень Telegram, наприклад notify.telegram.
+        Залиште порожнім, якщо Telegram не налаштовано.
+      default: ""
+      selector:
+        text:
+    mobile_app_service:
+      name: Служба застосунку Home Assistant
+      description: >
+        Служба сповіщень застосунку, наприклад
+        notify.mobile_app_iphone. Залиште порожнім, якщо не треба.
+      default: ""
+      selector:
+        text:
+
+trigger_variables:
+  sensor_entity: !input schedule_sensor
+
+variables:
+  sensor_entity: !input schedule_sensor
+  telegram_service: !input telegram_service
+  mobile_app_service: !input mobile_app_service
+  diff_attr: "{{ state_attr(sensor_entity, 'diff') or [] }}"
+  appeared_attr: "{{ state_attr(sensor_entity, 'appeared') or [] }}"
+
+trigger:
+  - platform: template
+    value_template: "{{ (state_attr(sensor_entity, 'diff') or []) | length > 0 }}"
+    id: diff
+  - platform: template
+    value_template: "{{ (state_attr(sensor_entity, 'appeared') or []) | length > 0 }}"
+    id: appeared
+
+condition:
+  # Сповіщення — тільки коли є що сказати; на першому запуску
+  # і після рестарту diff/appeared порожні, тож нічого не прийде.
+  - condition: or
+    conditions:
+      - condition: template
+        value_template: "{{ diff_attr | length > 0 }}"
+      - condition: template
+        value_template: "{{ appeared_attr | length > 0 }}"
+
+action:
+  - variables:
+      message_text: |
+        {%- set lines = [] -%}
+        {%- for group in diff_attr -%}
+          {%- set parts = [] -%}
+          {%- for ch in group.changes -%}
+            {%- set _ = parts.append(ch.period ~ ': ' ~ ch.old ~ ' → ' ~ ch.new) -%}
+          {%- endfor -%}
+          {%- set _ = lines.append('Зміни розкладу (' ~ group.label ~ '): ' ~ parts | join(', ')) -%}
+        {%- endfor -%}
+        {%- for day in appeared_attr -%}
+          {%- set parts = [] -%}
+          {%- for iv in day.intervals -%}
+            {%- set _ = parts.append(iv.period) -%}
+          {%- endfor -%}
+          {%- set _ = lines.append('Зʼявився графік на завтра (' ~ day.label ~ '): відключення ' ~ parts | join(', ')) -%}
+        {%- endfor -%}
+        {{ lines | join('\n') }}
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ telegram_service | trim != '' }}"
+        sequence:
+          - service: "{{ telegram_service }}"
+            data:
+              message: "{{ message_text }}"
+    default: []
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ mobile_app_service | trim != '' }}"
+        sequence:
+          - service: "{{ mobile_app_service }}"
+            data:
+              message: "{{ message_text }}"
+    default: []
+mode: single
