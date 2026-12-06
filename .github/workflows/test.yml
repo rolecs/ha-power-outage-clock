@@ -18,12 +18,12 @@ jobs:
       - name: Install Python deps
         run: pip install pyyaml
       - name: Python compile
-        run: python3 -m py_compile custom_components/power_outage_clock/*.py custom_components/power_outage_clock/frontend/*.py tests/*.py
+        run: python3 -m py_compile custom_components/ha_power_outage_clock/*.py custom_components/ha_power_outage_clock/frontend/*.py tests/*.py
       - name: YAML syntax
         run: |
           python3 -c "import yaml, glob; yaml.SafeLoader.add_multi_constructor('!', lambda loader, suffix, node: loader.construct_scalar(node)); [yaml.safe_load(open(f, encoding='utf-8')) for f in glob.glob('examples/*.yaml') + glob.glob('blueprints/**/*.yaml', recursive=True) + glob.glob('.github/workflows/*.yml')]; print('YAML OK')"
       - name: Card syntax (both copies)
-        run: node --check www/power-outage-schedule-clock-card.js && node --check custom_components/power_outage_clock/frontend/power-outage-schedule-clock-card.js
+        run: node --check www/ha-power-outage-clock.js && node --check custom_components/ha_power_outage_clock/frontend/ha-power-outage-clock.js
       - name: Parser tests
         run: python3 tests/test_parsers.py
       - name: Packaging tests
