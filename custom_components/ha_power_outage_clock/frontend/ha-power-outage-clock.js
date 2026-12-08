@@ -129,7 +129,7 @@ class HaHaPowerOutageClockCard extends HTMLElement {
       .queue-text { font-size: 30px; text-anchor: middle; fill: #64748b; font-weight: 600; }
       /* drop-shadow прибрано: тіні нема, а клин — це смужки.
          Сама риска «зараз» лишається. */
-      #clock-hand { stroke-width: 5; stroke-linecap: round; transition: transform 1s linear; stroke: #1e293b; }
+      #clock-hand { stroke-width: 4; stroke-linecap: round; transition: transform 1s linear; stroke: #1e293b; }
       ha-card.dark #clock-hand { stroke: #ffffff; }
       #clock-face-bg { fill: #f8fafc; }
       ha-card.dark #clock-face-bg { fill: #212121; }
@@ -187,9 +187,9 @@ class HaHaPowerOutageClockCard extends HTMLElement {
     const clockHand = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     clockHand.id = 'clock-hand';
     clockHand.setAttribute('x1', '275');
-    clockHand.setAttribute('y1', '134');
+    clockHand.setAttribute('y1', '130');
     clockHand.setAttribute('x2', '275');
-    clockHand.setAttribute('y2', '28');
+    clockHand.setAttribute('y2', '35');
     clockHand.setAttribute('transform-origin', '275 275');
     handWrapper.appendChild(clockHand);
     mainContainer.appendChild(handWrapper);
@@ -764,11 +764,8 @@ class HaHaPowerOutageClockCard extends HTMLElement {
 
   _updateHandPosition() {
     if (!this.clockHand) return;
-    // Риска «зараз» трохи виходить за краї кільця з обох боків
-    // (як в оригіналі): інакше заокруглені кути секторів і
-    // згладжування візуально «з'їдають» кінці і риска виглядає коротшою.
-    const handInnerEnd = 275 - this.currentOuterRingInner + 4;
-    const handOuterEnd = 28;
+    const handInnerEnd = 275 - this.currentOuterRingInner;
+    const handOuterEnd = 35;
     this.clockHand.setAttribute('y1', handInnerEnd);
     this.clockHand.setAttribute('y2', handOuterEnd);
   }

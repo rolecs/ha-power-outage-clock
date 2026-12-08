@@ -84,19 +84,19 @@ REGIONS: dict[str, dict] = {
         "name": "Київська область",
         "provider": "ДТЕК",
         "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/Baskerville42/outage-data-ua/main/data/kyiv-region.json",
+        "url": f"{GITHUB_RAW_BASE}/uapowerguardkit/outage-data-ua/main/data/kyiv-region.json",
     },
     "dnipro-oblast": {
         "name": "Дніпропетровська область",
         "provider": "ДТЕК",
         "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/Baskerville42/outage-data-ua/main/data/dnipro.json",
+        "url": f"{GITHUB_RAW_BASE}/uapowerguardkit/outage-data-ua/main/data/dnipro.json",
     },
     "odesa": {
         "name": "Одеська область",
         "provider": "ДТЕК",
         "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/Baskerville42/outage-data-ua/main/data/odesa.json",
+        "url": f"{GITHUB_RAW_BASE}/uapowerguardkit/outage-data-ua/main/data/odesa.json",
     },
     "khmelnytskyi": {
         "name": "Хмельницька область",
