@@ -18,9 +18,9 @@
     "step": {
       "user": {
         "title": "Power Outage Clock",
-        "description": "Select a region or city. The queue/group list comes from the source itself.",
+        "description": "Select a region or city (only Kyiv and Dnipro are available). The queue/group list comes from the source itself.",
         "data": {
-          "region": "Region",
+          "region": "Region or city",
           "use_custom_source": "Use my own schedule source"
         },
         "data_description": {
@@ -141,7 +141,7 @@
         "title": "Schedule settings",
         "description": "Change region or source. The queue/group list comes from the source itself.",
         "data": {
-          "region": "Region",
+          "region": "Region or city",
           "use_custom_source": "Use my own schedule source"
         },
         "data_description": {

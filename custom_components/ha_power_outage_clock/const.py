@@ -53,7 +53,7 @@ FORMATS = (FORMAT_GPV, FORMAT_YASNO)
 YASNO_BASE_URL = "https://app.yasno.ua/api/blackout-service/public/shutdowns"
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com"
 
-# Публічні джерела за назвою регіону. Користувач вказує тільки регіон —
+# Публічні джерела за назвою області або міста. Користувач вказує тільки область або місто —
 # пакет сам підставляє URL. Вінниця — тільки vn-progr, olnet93 давно
 # не оновлюється і в списку його нема.
 # Для Yasno: region_id / dso_id з публічного API app.yasno.ua.

@@ -943,7 +943,7 @@ def test_find_exact_match():
 
 
 def test_region_options_alphabetical():
-    """Список регіонів у майстрі — в алфавітному порядку (укр. абетка)."""
+    """Список областей і міст у майстрі — в алфавітному порядку (укр. абетка)."""
     from custom_components.ha_power_outage_clock.config_flow import (
         _region_options,
     )

@@ -1,13 +1,13 @@
 """Config flow: налаштування через інтерфейс.
 
 Багатосторінковий майстер:
-- крок 1: регіон (+ прапорець свого джерела);
+- крок 1: область або місто (+ прапорець свого джерела);
 - якщо своє джерело — крок URL+формат;
-- якщо регіон Yasno — крок вибору режиму «За групою» / «За адресою»;
+- якщо Київ або Дніпро (Yasno) — крок вибору режиму «За групою» / «За адресою»;
 - режим «За групою»: живий запит джерела -> крок з випадаючим
   списком груп (список береться з самого джерела, а не вгадується)
   + інтервал опитування;
-- режим «За адресою» (тільки Yasno): для регіонів з населеними
+- режим «За адресою» (тільки Yasno): для областей і міст з населеними
   пунктами — спочатку пошук населеного пункту і вибір зі списку
   (прапорець hasCities з /regions), потім пошук вулиці -> вибір
   вулиці зі списку -> пошук будинку -> вибір будинку зі списку ->
@@ -18,7 +18,7 @@
   типу «м. » / «вул. »); якщо точних збігів кілька — показується
   крок вибору, як раніше.
   ID населеного пункту (cityId) передається у всі запити адрес —
-  без нього для регіонів з містами пошук дає дублікати з усієї
+  без нього для Дніпра пошук дає дублікати з усієї
   області, а визначення групи — 404.
 Група перевіряється живим запитом до джерела одразу на кроці
 групи/підтвердження: невідома група або недоступне джерело —
@@ -182,7 +182,7 @@ def _find_exact_match(items: list[dict], query: str) -> dict | None:
 
 
 def _region_options() -> list[SelectOptionDict]:
-    """Опції регіону: українська назва -> ключ."""
+    """Опції області або міста: українська назва -> ключ."""
     return [
         SelectOptionDict(label=info["name"], value=slug)
         for slug, info in REGIONS.items()
@@ -198,7 +198,7 @@ def _format_options() -> list[SelectOptionDict]:
 
 
 def _mode_options() -> list[SelectOptionDict]:
-    """Опції режиму вибору групи для Yasno-регіонів."""
+    """Опції режиму вибору групи для Києва і Дніпра (Yasno)."""
     return [
         SelectOptionDict(label="За групою", value=MODE_GROUP),
         SelectOptionDict(label="За адресою будинку", value=MODE_ADDRESS),
@@ -206,7 +206,7 @@ def _mode_options() -> list[SelectOptionDict]:
 
 
 def _region_schema(defaults: dict[str, Any]) -> vol.Schema:
-    """Схема кроку регіону."""
+    """Схема кроку області або міста."""
     return vol.Schema(
         {
             vol.Required(
@@ -480,7 +480,7 @@ class _FlowSteps:
         self._is_reconfigure = False
 
     def _city_id(self) -> int | None:
-        """ID населеного пункту для API адрес (None — регіон без міст)."""
+        """ID населеного пункту для API адрес (None — у Києва нема списку міст)."""
         city_id = self._data.get(CONF_CITY_ID)
         return int(city_id) if city_id is not None else None
 
@@ -513,7 +513,7 @@ class _FlowSteps:
         return None
 
     async def _async_after_region(self) -> ConfigFlowResult:
-        """Після кроку регіону: своє джерело -> custom, Yasno ->
+        """Після кроку області або міста: своє джерело -> custom, Yasno ->
         вибір режиму, інакше — список груп -> крок групи."""
         if self._data.get(CONF_USE_CUSTOM_SOURCE):
             return await self.async_step_custom()
@@ -543,7 +543,7 @@ class _FlowSteps:
         return await self.async_step_group()
 
     async def _async_address_start(self) -> ConfigFlowResult:
-        """Початок режиму «за адресою»: чи є в регіоні населені пункти.
+        """Початок режиму «за адресою»: чи є в області або місті населені пункти.
 
         Прапорець hasCities — з живого /regions Yasno. Якщо міст
         нема (Київ) — кроки міста пропускаються взагалі, cityId
@@ -669,7 +669,7 @@ class _FlowSteps:
     async def async_step_mode(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Крок вибору режиму для Yasno-регіонів."""
+        """Крок вибору режиму для Києва і Дніпра (Yasno)."""
         if user_input is not None:
             self._data.update(user_input)
             return await self._async_after_mode()
@@ -940,7 +940,7 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
     async def async_step_schedule(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Гілка розкладу: крок регіону з поточними значеннями."""
+        """Гілка розкладу: крок області або міста з поточними значеннями."""
         # У HA 2026.11 у OptionsFlow нема атрибута _config_entry
         # (він був тільки у застарілого OptionsFlowWithConfigEntry) —
         # запис доступний тільки через властивість config_entry.
@@ -1053,7 +1053,7 @@ class HaPowerOutageClockConfigFlow(_FlowSteps, ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Перший крок: регіон і прапорець свого джерела."""
+        """Перший крок: область або місто і прапорець свого джерела."""
         self._region_step_id = "user"
         if user_input is not None:
             self._data.update(user_input)
