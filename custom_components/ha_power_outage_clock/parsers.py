@@ -238,7 +238,7 @@ def parse_gpv(doc: dict, group: str, now: datetime | None = None) -> dict:
         halves[offset] = "".join(chars)
 
     tomorrow_obj = data.get(str(today_ts + 86400)) or {}
-    tomorrow_known = moment.hour >= 21 or any(
+    tomorrow_known = (moment.hour, moment.minute) >= (23, 30) or any(
         value != "yes"
         for day_slots in tomorrow_obj.values()
         if isinstance(day_slots, dict)

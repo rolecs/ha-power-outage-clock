@@ -29,6 +29,13 @@ CONF_NOTIFY_ENABLED = "notify_enabled"
 CONF_NOTIFY_TELEGRAM = "notify_telegram"
 CONF_NOTIFY_MOBILE_APP = "notify_mobile_app"
 
+# Мова сповіщень (options flow): "auto" — за мовою інтерфейсу
+# Home Assistant (hass.config.language), "uk"/"en" — вручну.
+CONF_NOTIFY_LANGUAGE = "notify_language"
+NOTIFY_LANG_AUTO = "auto"
+NOTIFY_LANG_UK = "uk"
+NOTIFY_LANG_EN = "en"
+
 # Режим вибору групи для Yasno-областей: вручну або за адресою.
 CONF_MODE = "mode"
 MODE_GROUP = "group"

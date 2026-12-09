@@ -65,6 +65,7 @@ from .const import (
     CONF_HOUSE_QUERY,
     CONF_MODE,
     CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_LANGUAGE,
     CONF_NOTIFY_MOBILE_APP,
     CONF_NOTIFY_TELEGRAM,
     CONF_REGION,
@@ -410,6 +411,15 @@ def _notify_service_options(hass) -> list[SelectOptionDict]:
     return options
 
 
+def _notify_language_options() -> list[SelectOptionDict]:
+    """Мова сповіщень: авто (за мовою інтерфейсу HA) або вручну."""
+    return [
+        SelectOptionDict(label="Авто (за мовою інтерфейсу)", value="auto"),
+        SelectOptionDict(label="Українська", value="uk"),
+        SelectOptionDict(label="English", value="en"),
+    ]
+
+
 def _notify_schema(hass, defaults: dict[str, Any]) -> vol.Schema:
     """Схема кроку сповіщень (options flow)."""
     return vol.Schema(
@@ -418,6 +428,12 @@ def _notify_schema(hass, defaults: dict[str, Any]) -> vol.Schema:
                 CONF_NOTIFY_ENABLED,
                 default=defaults.get(CONF_NOTIFY_ENABLED, False),
             ): bool,
+            vol.Required(
+                CONF_NOTIFY_LANGUAGE,
+                default=defaults.get(CONF_NOTIFY_LANGUAGE, "auto"),
+            ): SelectSelector(
+                SelectSelectorConfig(options=_notify_language_options())
+            ),
             vol.Required(
                 CONF_NOTIFY_TELEGRAM,
                 default=defaults.get(CONF_NOTIFY_TELEGRAM, ""),
@@ -447,6 +463,7 @@ def _all_defaults(entry: ConfigEntry | None) -> dict[str, Any]:
         (CONF_ADDRESS_STREET, ""),
         (CONF_ADDRESS_HOUSE, ""),
         (CONF_NOTIFY_ENABLED, False),
+        (CONF_NOTIFY_LANGUAGE, "auto"),
         (CONF_NOTIFY_TELEGRAM, ""),
         (CONF_NOTIFY_MOBILE_APP, ""),
     )
@@ -1004,6 +1021,7 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
                 CONF_ADDRESS_STREET,
                 CONF_ADDRESS_HOUSE,
                 CONF_NOTIFY_ENABLED,
+                CONF_NOTIFY_LANGUAGE,
                 CONF_NOTIFY_TELEGRAM,
                 CONF_NOTIFY_MOBILE_APP,
             )

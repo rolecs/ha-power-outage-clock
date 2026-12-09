@@ -33,6 +33,7 @@ from .const import (
     CONF_CUSTOM_URL,
     CONF_GROUP,
     CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_LANGUAGE,
     CONF_NOTIFY_MOBILE_APP,
     CONF_NOTIFY_TELEGRAM,
     CONF_REGION,
@@ -42,6 +43,9 @@ from .const import (
     DOMAIN,
     FORMAT_GPV,
     FORMAT_YASNO,
+    NOTIFY_LANG_AUTO,
+    NOTIFY_LANG_EN,
+    NOTIFY_LANG_UK,
     resolve_source,
 )
 from .parsers import (
@@ -162,13 +166,39 @@ async def async_fetch_groups(hass: HomeAssistant, url: str, fmt: str) -> list[st
     return groups
 
 
-def format_notify_message(diff: list[dict], appeared: list[dict]) -> str:
+def notify_language(hass: HomeAssistant, entry: ConfigEntry) -> str:
+    """Мова тексту сповіщень: ручна (uk/en) або за мовою інтерфейсу HA.
+
+    Невідома мова інтерфейсу (не uk/en) — англійська.
+    """
+    manual = str(get_config_value(entry, CONF_NOTIFY_LANGUAGE, NOTIFY_LANG_AUTO) or "")
+    if manual in (NOTIFY_LANG_UK, NOTIFY_LANG_EN):
+        return manual
+    ui = str(getattr(hass.config, "language", "") or "").lower()
+    if ui in (NOTIFY_LANG_UK, NOTIFY_LANG_EN):
+        return ui
+    return NOTIFY_LANG_EN
+
+
+def format_notify_message(
+    diff: list[dict], appeared: list[dict], language: str = NOTIFY_LANG_UK
+) -> str:
     """Текст сповіщення — той самий, що в блюпринті notify.yaml.
 
     «Зміни розкладу (label): період: старе → нове, ...» і
     «Зʼявився графік на завтра (label): відключення ...».
     Апостроф у «Зʼявився» — U+02BC, як у блюпринті.
+    Англійська версія — ті самі дані, інші заголовки.
     """
+    lang = language if language in (NOTIFY_LANG_UK, NOTIFY_LANG_EN) else NOTIFY_LANG_UK
+    if lang == NOTIFY_LANG_EN:
+        changed_head = "Schedule changes"
+        appeared_head = "Tomorrow's schedule is out"
+        outages_word = "outages"
+    else:
+        changed_head = "Зміни розкладу"
+        appeared_head = "З\u02bcявився графік на завтра"
+        outages_word = "відключення"
     lines: list[str] = []
     for group in diff or []:
         parts = [
@@ -176,13 +206,13 @@ def format_notify_message(diff: list[dict], appeared: list[dict]) -> str:
             for ch in group.get("changes", [])
         ]
         if parts:
-            lines.append(f"Зміни розкладу ({group.get('label')}): " + ", ".join(parts))
+            lines.append(f"{changed_head} ({group.get('label')}): " + ", ".join(parts))
     for day in appeared or []:
         parts = [iv["period"] for iv in day.get("intervals", [])]
         if parts:
             lines.append(
-                "З\u02bcявився графік на завтра "
-                f"({day.get('label')}): відключення " + ", ".join(parts)
+                f"{appeared_head} "
+                f"({day.get('label')}): {outages_word} " + ", ".join(parts)
             )
     return "\n".join(lines)
 
@@ -289,7 +319,9 @@ class HaPowerOutageClockCoordinator(DataUpdateCoordinator[dict]):
             and appeared == self._last_notified_appeared
         ):
             return
-        message = format_notify_message(diff, appeared)
+        message = format_notify_message(
+            diff, appeared, notify_language(self.hass, self.entry)
+        )
         if not message:
             return
         attempted = False

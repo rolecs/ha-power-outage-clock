@@ -236,10 +236,12 @@
         "description": "Надсилати повідомлення, коли розклад змінюється або з'являється графік на завтра. Вбудовані сповіщення і автоматизація з блюпринта одночасно дадуть дубль — кожне повідомлення прийде двічі.",
         "data": {
           "notify_enabled": "Увімкнути сповіщення",
+          "notify_language": "Мова сповіщень",
           "notify_telegram": "Служба Telegram",
           "notify_mobile_app": "Служба застосунку Home Assistant"
         },
         "data_description": {
+          "notify_language": "«Авто» — за мовою інтерфейсу Home Assistant.",
           "notify_telegram": "Служба сповіщень Telegram, наприклад notify.telegram. Лишіть «Не надсилати», якщо Telegram не налаштовано.",
           "notify_mobile_app": "Служба сповіщень застосунку, наприклад notify.mobile_app_iphone. Лишіть «Не надсилати», якщо не треба."
         }

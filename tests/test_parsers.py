@@ -97,7 +97,7 @@ def test_gpv():
     days = parsed["days"]
     check("gpv: група/джерело", parsed["group"] == "3.2" and parsed["source"] == "gpv-github")
     check("gpv: lastUpdate", parsed["last_update"] == "02.12.2026 14:42", parsed["last_update"])
-    check("gpv: завтра невідоме (всі yes, до 21:00)", parsed["tomorrow_known"] is False)
+    check("gpv: завтра невідоме (всі yes, до 23:30)", parsed["tomorrow_known"] is False)
     check("gpv: тільки сьогодні в days", len(days) == 1 and days[0]["type"] == "current")
     check(
         "gpv: інтервали сьогодні 06:00–08:00, 12:00–13:30, 16:00–20:00",
@@ -210,13 +210,20 @@ def test_gpv_second_run(prev=None, prev_slivers=None):
     )
 
 
-def test_gpv_21h_rule():
+def test_gpv_2330_rule():
     doc = load("gpv-vinnytsia.json")
-    now = datetime(2026, 12, 2, 21, 30, tzinfo=KYIV)
+    now = datetime(2026, 12, 2, 23, 30, tzinfo=KYIV)
     parsed = parse_gpv(doc, "3.2", now=now)
     check(
-        "gpv-21h: після 21:00 завтра вважається відомим (all-yes)",
+        "gpv-2330: після 23:30 завтра вважається відомим (all-yes)",
         parsed["tomorrow_known"] is True and len(parsed["days"]) == 2,
+        f"tomorrow_known={parsed['tomorrow_known']!r} days={len(parsed['days'])}",
+    )
+    now = datetime(2026, 12, 2, 23, 29, tzinfo=KYIV)
+    parsed = parse_gpv(doc, "3.2", now=now)
+    check(
+        "gpv-2330: о 23:29 завтра ще невідоме (all-yes)",
+        parsed["tomorrow_known"] is False and len(parsed["days"]) == 1,
         f"tomorrow_known={parsed['tomorrow_known']!r} days={len(parsed['days'])}",
     )
 
@@ -321,7 +328,7 @@ def main():
     test_const()
     prev, prev_slivers = test_gpv()
     test_gpv_second_run(prev, prev_slivers)
-    test_gpv_21h_rule()
+    test_gpv_2330_rule()
     test_yasno()
     test_yasno_emergency()
     test_errors()

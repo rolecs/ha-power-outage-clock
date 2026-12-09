@@ -17,6 +17,7 @@ from custom_components.ha_power_outage_clock.const import (
     CONF_CUSTOM_URL,
     CONF_GROUP,
     CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_LANGUAGE,
     CONF_NOTIFY_MOBILE_APP,
     CONF_NOTIFY_TELEGRAM,
     CONF_REGION,
@@ -63,6 +64,46 @@ def test_format_notify_message():
         "Зміни розкладу (ср 02.12): 12:00–13:30: available → "
         "confirmed_disconnection"
     )
+    assert format_notify_message(diff, appeared, "en") == (
+        "Schedule changes (ср 02.12): 12:00–13:30: available → "
+        "confirmed_disconnection\n"
+        "Tomorrow's schedule is out (чт 03.12): "
+        "outages 06:00–08:00"
+    )
+    assert format_notify_message(diff, appeared, "de") == format_notify_message(
+        diff, appeared
+    )
+
+
+def test_notify_language(hass: HomeAssistant):
+    """Мова сповіщень: ручна або за мовою інтерфейсу HA."""
+    from custom_components.ha_power_outage_clock.const import (
+        CONF_NOTIFY_LANGUAGE,
+    )
+    from custom_components.ha_power_outage_clock.coordinator import (
+        notify_language,
+    )
+
+    entry_en = MockConfigEntry(
+        domain=DOMAIN, data={CONF_NOTIFY_LANGUAGE: "en"}
+    )
+    assert notify_language(hass, entry_en) == "en"
+    entry_uk = MockConfigEntry(
+        domain=DOMAIN, data={CONF_NOTIFY_LANGUAGE: "uk"}
+    )
+    assert notify_language(hass, entry_uk) == "uk"
+    entry_auto = MockConfigEntry(
+        domain=DOMAIN, data={CONF_NOTIFY_LANGUAGE: "auto"}
+    )
+    hass.config.language = "uk"
+    assert notify_language(hass, entry_auto) == "uk"
+    hass.config.language = "en"
+    assert notify_language(hass, entry_auto) == "en"
+    hass.config.language = "de"
+    assert notify_language(hass, entry_auto) == "en"
+    entry_none = MockConfigEntry(domain=DOMAIN, data={})
+    hass.config.language = "en"
+    assert notify_language(hass, entry_none) == "en"
 
 
 def _parsed_variants():
@@ -90,6 +131,7 @@ def _entry_data(notify: bool):
         CONF_CUSTOM_URL: "",
         CONF_CUSTOM_FORMAT: "gpv",
         CONF_NOTIFY_ENABLED: notify,
+        CONF_NOTIFY_LANGUAGE: "uk",
         CONF_NOTIFY_TELEGRAM: "notify.telegram",
         CONF_NOTIFY_MOBILE_APP: "",
     }
@@ -175,6 +217,36 @@ async def test_coordinator_notifies_on_change_only(
 
     assert len(messages) == 1
     assert "Зміни розкладу" in messages[0]
+
+
+async def test_coordinator_notifies_in_english(
+    hass: HomeAssistant, enable_custom_integrations
+):
+    """Ручна мова «en» — текст сповіщення англійською."""
+    data = _entry_data(notify=True)
+    data[CONF_NOTIFY_LANGUAGE] = "en"
+    entry = MockConfigEntry(domain=DOMAIN, data=data)
+    entry.add_to_hass(hass)
+    coordinator = HaPowerOutageClockCoordinator(hass, entry)
+    parsed_32, parsed_11 = _parsed_variants()
+    messages: list[str] = []
+
+    async def _record(call):
+        messages.append(call.data["message"])
+
+    hass.services.async_register("notify", "telegram", _record)
+
+    with patch(
+        "custom_components.ha_power_outage_clock.coordinator.async_fetch_schedule",
+        side_effect=[parsed_32, parsed_11],
+    ):
+        await coordinator._async_update_data()
+        await coordinator._async_update_data()
+    await hass.async_block_till_done()
+
+    assert len(messages) == 1
+    assert "Schedule changes" in messages[0]
+    assert "Зміни розкладу" not in messages[0]
 
 
 async def test_coordinator_no_notify_when_disabled(

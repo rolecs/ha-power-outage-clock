@@ -236,10 +236,12 @@
         "description": "Send a message when the schedule changes or tomorrow's schedule appears. The built-in notifications and the blueprint automation together will send each message twice.",
         "data": {
           "notify_enabled": "Enable notifications",
+          "notify_language": "Notification language",
           "notify_telegram": "Telegram service",
           "notify_mobile_app": "Home Assistant app service"
         },
         "data_description": {
+          "notify_language": "“Auto” follows the Home Assistant interface language.",
           "notify_telegram": "Notification service for Telegram, e.g. notify.telegram. Leave as “Do not send” if Telegram is not set up.",
           "notify_mobile_app": "Notification service of the Home Assistant app, e.g. notify.mobile_app_iphone. Leave as “Do not send” if not needed."
         }
