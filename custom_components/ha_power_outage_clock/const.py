@@ -53,18 +53,17 @@ FORMATS = (FORMAT_GPV, FORMAT_YASNO)
 YASNO_BASE_URL = "https://app.yasno.ua/api/blackout-service/public/shutdowns"
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com"
 
-# Публічні джерела за назвою області. Користувач вказує тільки область —
+# Публічні джерела за назвою регіону. Користувач вказує тільки регіон —
 # пакет сам підставляє URL. Вінниця — тільки vn-progr, olnet93 давно
 # не оновлюється і в списку його нема.
 # Для Yasno: region_id / dso_id з публічного API app.yasno.ua.
 # Для GPV: raw-файл JSON на GitHub.
 REGIONS: dict[str, dict] = {
-    "kyiv": {
-        "name": "Київ",
-        "provider": "ДТЕК (Yasno)",
-        "format": FORMAT_YASNO,
-        "yasno_region_id": 25,
-        "yasno_dso_id": 902,
+    "vinnytsia": {
+        "name": "Вінницька область",
+        "provider": "Вінницяобленерго",
+        "format": FORMAT_GPV,
+        "url": f"{GITHUB_RAW_BASE}/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json",
     },
     "dnipro": {
         "name": "Дніпро",
@@ -80,35 +79,17 @@ REGIONS: dict[str, dict] = {
         "yasno_region_id": 3,
         "yasno_dso_id": 303,
     },
-    "kyiv-oblast": {
-        "name": "Київська область",
-        "provider": "ДТЕК",
-        "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/uapowerguardkit/outage-data-ua/main/data/kyiv-region.json",
-    },
     "dnipro-oblast": {
         "name": "Дніпропетровська область",
         "provider": "ДТЕК",
         "format": FORMAT_GPV,
         "url": f"{GITHUB_RAW_BASE}/uapowerguardkit/outage-data-ua/main/data/dnipro.json",
     },
-    "odesa": {
-        "name": "Одеська область",
-        "provider": "ДТЕК",
+    "zhytomyr": {
+        "name": "Житомирська область",
+        "provider": "Житомиробленерго",
         "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/uapowerguardkit/outage-data-ua/main/data/odesa.json",
-    },
-    "khmelnytskyi": {
-        "name": "Хмельницька область",
-        "provider": "Хмельницькобленерго",
-        "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Khmelnytskoblenerho.json",
-    },
-    "ivano-frankivsk": {
-        "name": "Івано-Франківська область",
-        "provider": "Прикарпаттяобленерго",
-        "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Prykarpattiaoblenerho.json",
+        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Zhytomyroblenergo.json",
     },
     "zakarpattia": {
         "name": "Закарпатська область",
@@ -116,35 +97,42 @@ REGIONS: dict[str, dict] = {
         "format": FORMAT_GPV,
         "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Zakarpattiaoblenerho.json",
     },
-    "lviv": {
-        "name": "Львівська область",
-        "provider": "Львівобленерго",
-        "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Lvivoblenerho.json",
-    },
-    "ternopil": {
-        "name": "Тернопільська область",
-        "provider": "Тернопільобленерго",
-        "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Ternopiloblenerho.json",
-    },
-    "chernihiv": {
-        "name": "Чернігівська область",
-        "provider": "Чернігівобленерго",
-        "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Chernihivoblenergo.json",
-    },
     "zaporizhzhia": {
         "name": "Запорізька область",
         "provider": "Запоріжжяобленерго",
         "format": FORMAT_GPV,
         "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Zaporizhzhiaoblenergo.json",
     },
-    "zhytomyr": {
-        "name": "Житомирська область",
-        "provider": "Житомиробленерго",
+    "ivano-frankivsk": {
+        "name": "Івано-Франківська область",
+        "provider": "Прикарпаттяобленерго",
         "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Zhytomyroblenergo.json",
+        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Prykarpattiaoblenerho.json",
+    },
+    "kyiv": {
+        "name": "Київ",
+        "provider": "ДТЕК (Yasno)",
+        "format": FORMAT_YASNO,
+        "yasno_region_id": 25,
+        "yasno_dso_id": 902,
+    },
+    "kyiv-oblast": {
+        "name": "Київська область",
+        "provider": "ДТЕК",
+        "format": FORMAT_GPV,
+        "url": f"{GITHUB_RAW_BASE}/uapowerguardkit/outage-data-ua/main/data/kyiv-region.json",
+    },
+    "lviv": {
+        "name": "Львівська область",
+        "provider": "Львівобленерго",
+        "format": FORMAT_GPV,
+        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Lvivoblenerho.json",
+    },
+    "odesa": {
+        "name": "Одеська область",
+        "provider": "ДТЕК",
+        "format": FORMAT_GPV,
+        "url": f"{GITHUB_RAW_BASE}/uapowerguardkit/outage-data-ua/main/data/odesa.json",
     },
     "poltava": {
         "name": "Полтавська область",
@@ -158,11 +146,23 @@ REGIONS: dict[str, dict] = {
         "format": FORMAT_GPV,
         "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Rivneoblenergo.json",
     },
+    "ternopil": {
+        "name": "Тернопільська область",
+        "provider": "Тернопільобленерго",
+        "format": FORMAT_GPV,
+        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Ternopiloblenerho.json",
+    },
     "kharkiv": {
         "name": "Харківська область",
         "provider": "Харківобленерго",
         "format": FORMAT_GPV,
         "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Kharkivoblenerho.json",
+    },
+    "khmelnytskyi": {
+        "name": "Хмельницька область",
+        "provider": "Хмельницькобленерго",
+        "format": FORMAT_GPV,
+        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Khmelnytskoblenerho.json",
     },
     "cherkasy": {
         "name": "Черкаська область",
@@ -170,11 +170,11 @@ REGIONS: dict[str, dict] = {
         "format": FORMAT_GPV,
         "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Cherkasyoblenergo.json",
     },
-    "vinnytsia": {
-        "name": "Вінницька область",
-        "provider": "Вінницяобленерго",
+    "chernihiv": {
+        "name": "Чернігівська область",
+        "provider": "Чернігівобленерго",
         "format": FORMAT_GPV,
-        "url": f"{GITHUB_RAW_BASE}/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json",
+        "url": f"{GITHUB_RAW_BASE}/yaroslav2901/OE_OUTAGE_DATA/main/data/Chernihivoblenergo.json",
     },
 }
 

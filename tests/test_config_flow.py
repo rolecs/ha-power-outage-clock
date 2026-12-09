@@ -942,6 +942,35 @@ def test_find_exact_match():
     assert _find_exact_match(dupes, "Дніпро") is None
 
 
+def test_region_options_alphabetical():
+    """Список регіонів у майстрі — в алфавітному порядку (укр. абетка)."""
+    from custom_components.ha_power_outage_clock.config_flow import (
+        _region_options,
+    )
+
+    assert [o["label"] for o in _region_options()] == [
+        "Вінницька область",
+        "Дніпро",
+        "Дніпро (ЦЕК)",
+        "Дніпропетровська область",
+        "Житомирська область",
+        "Закарпатська область",
+        "Запорізька область",
+        "Івано-Франківська область",
+        "Київ",
+        "Київська область",
+        "Львівська область",
+        "Одеська область",
+        "Полтавська область",
+        "Рівненська область",
+        "Тернопільська область",
+        "Харківська область",
+        "Хмельницька область",
+        "Черкаська область",
+        "Чернігівська область",
+    ]
+
+
 async def test_config_flow_yasno_address_no_cities(
     hass: HomeAssistant, enable_custom_integrations, aioclient_mock
 ):

@@ -110,29 +110,45 @@ API Yasno. Ключ і авторизація не потрібні — звич
 Для GPV-регіонів режим за адресою недоступний — там тільки
 список черг.
 
+## Обмеження майстра
+
+Майстер іде тільки вперед: кнопки «Назад» у діалозі нема — це
+обмеження самого Home Assistant, а не пакета. У ядрі 2026.11
+(`data_entry_flow.py`) потік налаштування не має механізму
+повернення на попередній крок (немає ні історії кроків, ні типу
+результату «назад»), а фронтенд (`dialog-data-entry-flow.ts`)
+кнопку «Назад» не малює. Єдиний спосіб повернутися — закрити
+діалог (×) і пройти майстер заново; частково введені дані не
+зберігаються.
+
+Так само не можна поставити роздільну лінію у випадаючому списку
+регіонів: опція селектора HA (`SelectOptionDict`) має тільки
+`value` і `label` — ні роздільника, ні групування, ні вимкненої
+опції. Замість лінії регіони впорядковано за абеткою.
+
 ## Джерела по регіонах
 
 | Регіон | Джерело | Формат |
 |---|---|---|
 | Вінниця | [vn-progr/gpv-voe-vinnytsia](https://github.com/vn-progr/gpv-voe-vinnytsia) | GPV |
-| Київ | [Yasno](https://yasno.ua) `regions/25/dsos/902` | Yasno |
 | Дніпро | [Yasno DnEM](https://yasno.ua) `regions/3/dsos/301` | Yasno |
 | Дніпро (ЦЕК) | [Yasno CEK](https://yasno.ua) `regions/3/dsos/303` | Yasno |
-| Київська обл. | [Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua) (`kyiv-region.json`) | GPV |
-| Дніпропетровська обл. | [Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua) (`dnipro.json`) | GPV |
-| Одеська обл. | [Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua) (`odesa.json`) | GPV |
-| Хмельницька обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Khmelnytskoblenerho.json`) | GPV |
-| Івано-Франківська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Prykarpattiaoblenerho.json`) | GPV |
-| Закарпатська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Zakarpattiaoblenerho.json`) | GPV |
-| Львівська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Lvivoblenerho.json`) | GPV |
-| Тернопільська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Ternopiloblenerho.json`) | GPV |
-| Чернігівська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Chernihivoblenergo.json`) | GPV |
-| Запорізька обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Zaporizhzhiaoblenergo.json`) | GPV |
+| Дніпропетровська обл. | [uapowerguardkit/outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua) (`dnipro.json`) | GPV |
 | Житомирська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Zhytomyroblenergo.json`) | GPV |
+| Закарпатська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Zakarpattiaoblenerho.json`) | GPV |
+| Запорізька обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Zaporizhzhiaoblenergo.json`) | GPV |
+| Івано-Франківська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Prykarpattiaoblenerho.json`) | GPV |
+| Київ | [Yasno](https://yasno.ua) `regions/25/dsos/902` | Yasno |
+| Київська обл. | [uapowerguardkit/outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua) (`kyiv-region.json`) | GPV |
+| Львівська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Lvivoblenerho.json`) | GPV |
+| Одеська обл. | [uapowerguardkit/outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua) (`odesa.json`) | GPV |
 | Полтавська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Poltavaoblenergo.json`) | GPV |
 | Рівненська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Rivneoblenergo.json`) | GPV |
+| Тернопільська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Ternopiloblenerho.json`) | GPV |
 | Харківська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Kharkivoblenerho.json`) | GPV |
+| Хмельницька обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Khmelnytskoblenerho.json`) | GPV |
 | Черкаська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Cherkasyoblenergo.json`) | GPV |
+| Чернігівська обл. | [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA) (`Chernihivoblenergo.json`) | GPV |
 
 ## Своє джерело
 

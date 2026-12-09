@@ -113,7 +113,7 @@ list is offered.
 
 19 regions: Vinnytsia — [vn-progr](https://github.com/vn-progr/gpv-voe-vinnytsia) only;
 Kyiv and Dnipro — [Yasno API](https://yasno.ua); the rest — GPV GitHub mirrors
-([Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua),
+([uapowerguardkit/outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua),
 [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA)).
 See the full table in `README.md` (Ukrainian version).
 
