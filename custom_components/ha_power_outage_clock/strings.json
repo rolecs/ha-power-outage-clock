@@ -127,7 +127,8 @@
       "no_houses": "No house found for this search. Try another number.",
       "no_cities": "No settlement found for this search. Try another spelling.",
       "no_group_for_address": "Yasno did not return a group for this address. There may be no outage data for it — try another address or pick the group manually in “By group” mode.",
-      "test_no_service": "Pick a service to send the test notification.",
+      "telegram_not_configured": "Telegram is not set up: add the Telegram bot integration (Devices & services → Add integration → Telegram bot, you need a bot token from @BotFather).",
+      "mobile_app_not_configured": "No Home Assistant app is connected: open the app on your phone and sign in to your Home Assistant — the notify.mobile_app_* service will appear on its own.",
       "test_failed": "Could not send the test notification. Check the service."
     },
     "step": {
@@ -242,7 +243,7 @@
       },
       "notify_service": {
         "title": "Notification service",
-        "description": "Pick the service to send notifications through. {telegram_hint}",
+        "description": "Pick the service to send notifications through.",
         "data": {
           "notify_service": "Service",
           "notify_send_test": "Send a test notification",

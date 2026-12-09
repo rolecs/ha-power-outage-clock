@@ -186,11 +186,11 @@ async def test_notify_service_schema_field_order(
 ):
     """Крок служби: служба, тест, мова — мова внизу.
 
-    Служба — Optional: «Не надсилати» — порожній рядок,
-    а фронтенд HA (ha-form.ts) вважає порожній рядок
-    в обов'язковому полі незаповненим («Не всі обов'язкові
-    поля заповнені», урок v0.3.10).
+    Служба — Required: порожнього варіанта «Не надсилати»
+    тут нема (вимкнути — це канал «Без сповіщень»), усі
+    значення непорожні, тому пастка з v0.3.10 не діє.
     """
+    hass.services.async_register("notify", "mobile_app_test", lambda call: None)
     schema = _notify_service_schema(
         hass, NOTIFY_CHANNEL_MOBILE_APP, {"notify_language": "auto"}
     )
@@ -201,14 +201,20 @@ async def test_notify_service_schema_field_order(
         CONF_NOTIFY_LANGUAGE,
     ]
     markers = {key.schema: key for key in schema.schema}
-    assert isinstance(markers[CONF_NOTIFY_SERVICE], vol.Optional)
+    assert isinstance(markers[CONF_NOTIFY_SERVICE], vol.Required)
     assert isinstance(markers[CONF_NOTIFY_LANGUAGE], vol.Required)
 
 
-async def test_notify_step_telegram_hint(
+async def test_notify_channel_no_service_error(
     hass: HomeAssistant, enable_custom_integrations, aioclient_mock
 ):
-    """Крок служби Telegram: без notify.telegram — підказка, де його взяти."""
+    """Канал без жодної служби: крок каналу показується знову
+    з помилкою, до кроку служби не переходимо.
+
+    «Не надсилати» на кроці служби нема — вимкнути сповіщення
+    можна тільки каналом «Без сповіщень», тому порожній список
+    служб ловиться тут, а не на службі.
+    """
     text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
     aioclient_mock.get(VINNYTSIA_URL, text=text)
 
@@ -216,25 +222,36 @@ async def test_notify_step_telegram_hint(
     entry.add_to_hass(hass)
     await _setup_entry(hass, entry)
 
+    # Telegram не налаштовано — жодної служби.
     result = await _open_menu(hass, entry)
     result = await _choose(hass, result["flow_id"], "notify")
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {CONF_NOTIFY_CHANNEL: NOTIFY_CHANNEL_TELEGRAM},
     )
-    assert result["step_id"] == "notify_service"
-    hint = result["description_placeholders"]["telegram_hint"]
-    assert "Telegram" in hint and "notify.telegram" in hint
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "notify"
+    assert result["errors"] == {"base": "telegram_not_configured"}
+    assert entry.options == {}
 
-    # Служба з'явилася — підказки нема.
+    # Застосунок не підключено — жодної служби mobile_app_*.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_NOTIFY_CHANNEL: NOTIFY_CHANNEL_MOBILE_APP},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "notify"
+    assert result["errors"] == {"base": "mobile_app_not_configured"}
+    assert entry.options == {}
+
+    # Служба з'явилася — до кроку служби проходимо.
     hass.services.async_register("notify", "telegram", lambda call: None)
-    result = await _open_menu(hass, entry)
-    result = await _choose(hass, result["flow_id"], "notify")
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {CONF_NOTIFY_CHANNEL: NOTIFY_CHANNEL_TELEGRAM},
     )
-    assert result["description_placeholders"]["telegram_hint"] == ""
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "notify_service"
 
 
 async def _open_notify_service(
@@ -292,35 +309,6 @@ async def test_notify_test_message_sent(
     )
     assert entry.options[CONF_NOTIFY_ENABLED] is True
     assert entry.options[CONF_NOTIFY_MOBILE_APP] == "notify.mobile_app_test"
-
-
-async def test_notify_test_without_service(
-    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
-):
-    """Тест без служби: форма показується знову з помилкою,
-    нічого не зберігається."""
-    text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
-    aioclient_mock.get(VINNYTSIA_URL, text=text)
-
-    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data())
-    entry.add_to_hass(hass)
-    await _setup_entry(hass, entry)
-
-    result = await _open_notify_service(
-        hass, entry, NOTIFY_CHANNEL_MOBILE_APP
-    )
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {
-            CONF_NOTIFY_SERVICE: "",
-            CONF_NOTIFY_SEND_TEST: True,
-            CONF_NOTIFY_LANGUAGE: "uk",
-        },
-    )
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "notify_service"
-    assert result["errors"] == {"base": "test_no_service"}
-    assert entry.options == {}
 
 
 async def test_notify_test_failed_service(
