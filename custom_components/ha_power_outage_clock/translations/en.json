@@ -233,7 +233,7 @@
       },
       "notify": {
         "title": "Notifications",
-        "description": "Send a message when the schedule changes or tomorrow's schedule appears. The built-in notifications and the blueprint automation together will send each message twice.",
+        "description": "Send a message when the schedule changes or tomorrow's schedule appears. The built-in notifications and the blueprint automation together will send each message twice. {telegram_hint}",
         "data": {
           "notify_enabled": "Enable notifications",
           "notify_language": "Notification language",

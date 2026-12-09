@@ -420,8 +420,38 @@ def _notify_language_options() -> list[SelectOptionDict]:
     ]
 
 
+def _telegram_hint(hass) -> str:
+    """Підказка про Telegram на кроці сповіщень.
+
+    HA не дає одній інтеграції відкривати налаштування іншої,
+    тому — текстом: якщо служби notify.telegram нема, пояснити,
+    звідки її взяти. Коли Telegram налаштовано — порожньо.
+    """
+    if "telegram" in hass.services.async_services_for_domain("notify"):
+        return ""
+    if str(getattr(hass.config, "language", "") or "").lower().startswith("uk"):
+        return (
+            "Telegram не налаштовано: додайте інтеграцію Telegram bot "
+            "(Пристрої та служби → Додати інтеграцію → Telegram bot, "
+            "потрібен токен бота від @BotFather) — служба notify.telegram "
+            "з'явиться в цьому списку."
+        )
+    return (
+        "Telegram is not set up: add the Telegram bot integration "
+        "(Devices & services → Add integration → Telegram bot, "
+        "you need a bot token from @BotFather) — notify.telegram "
+        "will then appear in this list."
+    )
+
+
 def _notify_schema(hass, defaults: dict[str, Any]) -> vol.Schema:
-    """Схема кроку сповіщень (options flow)."""
+    """Схема кроку сповіщень (options flow).
+
+    Служби — Optional, а не Required: значення «Не надсилати» —
+    це порожній рядок, а фронтенд HA вважає порожній рядок
+    у обов'язковому полі незаповненим і не дає надіслати форму
+    («Не всі обов'язкові поля заповнені»).
+    """
     return vol.Schema(
         {
             vol.Required(
@@ -434,13 +464,13 @@ def _notify_schema(hass, defaults: dict[str, Any]) -> vol.Schema:
             ): SelectSelector(
                 SelectSelectorConfig(options=_notify_language_options())
             ),
-            vol.Required(
+            vol.Optional(
                 CONF_NOTIFY_TELEGRAM,
                 default=defaults.get(CONF_NOTIFY_TELEGRAM, ""),
             ): SelectSelector(
                 SelectSelectorConfig(options=_notify_service_options(hass))
             ),
-            vol.Required(
+            vol.Optional(
                 CONF_NOTIFY_MOBILE_APP,
                 default=defaults.get(CONF_NOTIFY_MOBILE_APP, ""),
             ): SelectSelector(
@@ -999,6 +1029,9 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
         return self.async_show_form(
             step_id="notify",
             data_schema=_notify_schema(self.hass, self._defaults()),
+            description_placeholders={
+                "telegram_hint": _telegram_hint(self.hass)
+            },
         )
 
     async def _async_after_group_choice(self) -> ConfigFlowResult:
