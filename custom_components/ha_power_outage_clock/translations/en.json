@@ -52,7 +52,7 @@
       },
       "city_query": {
         "title": "Settlement",
-        "description": "Type the settlement name (e.g. Dnipro). If there is exactly one match, you go straight to the street step.",
+        "description": "Type the settlement name (e.g. Dnipro). If there is exactly one match, or the name matches exactly, you go straight to the street step.",
         "data": {
           "city_query": "Settlement"
         }
@@ -66,7 +66,7 @@
       },
       "street_query": {
         "title": "Street",
-        "description": "Type the street name (e.g. Khreshchatyk). If there is exactly one match, you go straight to the house step.",
+        "description": "Type the street name (e.g. Khreshchatyk). If there is exactly one match, or the name matches exactly, you go straight to the house step.",
         "data": {
           "street_query": "Street"
         }
@@ -80,7 +80,7 @@
       },
       "house_query": {
         "title": "House",
-        "description": "Type the house number (e.g. 1, 1/2, 10B). If there is exactly one match, the group is found right away.",
+        "description": "Type the house number (e.g. 1, 1/2, 10B). If there is exactly one match, or the number matches exactly, the group is found right away.",
         "data": {
           "house_query": "House"
         }
@@ -169,7 +169,7 @@
       },
       "city_query": {
         "title": "Settlement",
-        "description": "Type the settlement name (e.g. Dnipro). If there is exactly one match, you go straight to the street step.",
+        "description": "Type the settlement name (e.g. Dnipro). If there is exactly one match, or the name matches exactly, you go straight to the street step.",
         "data": {
           "city_query": "Settlement"
         }
@@ -183,7 +183,7 @@
       },
       "street_query": {
         "title": "Street",
-        "description": "Type the street name (e.g. Khreshchatyk). If there is exactly one match, you go straight to the house step.",
+        "description": "Type the street name (e.g. Khreshchatyk). If there is exactly one match, or the name matches exactly, you go straight to the house step.",
         "data": {
           "street_query": "Street"
         }
@@ -197,7 +197,7 @@
       },
       "house_query": {
         "title": "House",
-        "description": "Type the house number (e.g. 1, 1/2, 10B). If there is exactly one match, the group is found right away.",
+        "description": "Type the house number (e.g. 1, 1/2, 10B). If there is exactly one match, or the number matches exactly, the group is found right away.",
         "data": {
           "house_query": "House"
         }

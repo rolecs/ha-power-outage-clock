@@ -214,8 +214,10 @@ async def test_config_flow_yasno_by_address(
     assert result["step_id"] == "house_query"
 
     result = await _configure(
-        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1"}
+        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1/"}
     )
+    # Запит «1/» — навмисно без точного збігу («1» тепер
+    # авто-вибирається), тож лишаємось на кроці вибору.
     assert result["step_id"] == "house"
 
     result = await _configure(
@@ -484,8 +486,10 @@ async def test_config_flow_yasno_address_group_not_found_from_list(
     )
     assert result["step_id"] == "house_query"
     result = await _configure(
-        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1"}
+        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1/"}
     )
+    # Запит «1/» — навмисно без точного збігу («1» тепер
+    # авто-вибирається), тож лишаємось на кроці вибору.
     assert result["step_id"] == "house"
     result = await _configure(
         hass, result["flow_id"], {CONF_HOUSE_ID: "41682"}
@@ -812,13 +816,130 @@ async def test_config_flow_yasno_address_city_select(
     )
     assert result["step_id"] == "city_query"
     result = await _configure(
-        hass, result["flow_id"], {CONF_CITY_QUERY: "Дніпро"}
+        hass, result["flow_id"], {CONF_CITY_QUERY: "Дніпр"}
     )
+    # Запит «Дніпр» — без точного збігу, тож крок вибору міста.
     assert result["step_id"] == "city"
     result = await _configure(
         hass, result["flow_id"], {CONF_CITY_ID: "6"}
     )
     assert result["step_id"] == "street_query"
+
+
+async def test_config_flow_yasno_address_exact_match(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Дніпро: точний збіг на всіх трьох кроках — жодного вибору.
+
+    Кілька результатів на кожному кроці, але запит точно дорівнює
+    одному з них («Дніпро» -> «м. Дніпро» id 6, «Вінницька» ->
+    «вул. Вінницька» id 548, «1» -> «1» id 22530) — майстер іде
+    далі без кроків вибору, група 17.1.
+    """
+    _mock_regions_with_cities(aioclient_mock)
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/cities.*"),
+        json=[
+            {"id": 6, "value": "м. Дніпро"},
+            {"id": 7, "value": "м. Дніпровське"},
+        ],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/streets.*"),
+        json=[
+            {"id": 548, "value": "вул. Вінницька"},
+            {"id": 549, "value": "вул. Вінницький"},
+        ],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/houses.*"),
+        json=[
+            {"id": 22530, "value": "1"},
+            {"id": 22531, "value": "1А"},
+            {"id": 22532, "value": "10"},
+        ],
+    )
+    aioclient_mock.get(
+        re.compile(r"addresses/v2/group.*"),
+        json={"group": 17, "subgroup": 1},
+    )
+    dnipro_doc = json.loads(_sample("yasno-dnipro.json"))
+    dnipro_doc["17.1"] = dnipro_doc["1.1"]
+    aioclient_mock.get(DNIPRO_URL, json=dnipro_doc)
+
+    result = await _start_flow(hass)
+    result = await _configure(
+        hass,
+        result["flow_id"],
+        {CONF_REGION: "dnipro", CONF_USE_CUSTOM_SOURCE: False},
+    )
+    assert result["step_id"] == "mode"
+    result = await _configure(
+        hass, result["flow_id"], {CONF_MODE: MODE_ADDRESS}
+    )
+    assert result["step_id"] == "city_query"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_CITY_QUERY: "Дніпро"}
+    )
+    # Точний «м. Дніпро» серед кількох — крок вибору пропущено.
+    assert result["step_id"] == "street_query"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_STREET_QUERY: "Вінницька"}
+    )
+    assert result["step_id"] == "house_query"
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_HOUSE_QUERY: "1"}
+    )
+    # Точний «1» серед кількох — одразу підтвердження, група 17.1.
+    assert result["step_id"] == "confirm_address"
+    assert result["description_placeholders"]["city"] == "м. Дніпро, "
+
+    result = await _configure(
+        hass, result["flow_id"], {CONF_SCAN_INTERVAL: 15}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Дніпро, м. Дніпро, вул. Вінницька 1 — 17.1"
+    assert result["data"][CONF_GROUP] == "17.1"
+
+
+def test_find_exact_match():
+    """Точний збіг: регістр, префікси, два точні — None."""
+    from custom_components.ha_power_outage_clock.config_flow import (
+        _find_exact_match,
+    )
+
+    cities = [
+        {"id": 6, "value": "м. Дніпро"},
+        {"id": 7, "value": "м. Дніпровське"},
+    ]
+    assert _find_exact_match(cities, "Дніпро")["id"] == 6
+    assert _find_exact_match(cities, "дніпро")["id"] == 6
+    assert _find_exact_match(cities, "м. Дніпро")["id"] == 6
+    assert _find_exact_match(cities, "Дніпр") is None
+    assert _find_exact_match(cities, "Хрещатик") is None
+    assert _find_exact_match(cities, "") is None
+    streets = [
+        {"id": 548, "value": "вул. Вінницька"},
+        {"id": 549, "value": "вул. Вінницький"},
+    ]
+    assert _find_exact_match(streets, "Вінницька")["id"] == 548
+    assert _find_exact_match(streets, "вул. Вінницька")["id"] == 548
+    houses = [
+        {"id": 1, "value": "1"},
+        {"id": 2, "value": "1А"},
+        {"id": 3, "value": "10"},
+    ]
+    assert _find_exact_match(houses, "1")["id"] == 1
+    assert _find_exact_match(houses, "1а")["id"] == 2
+    # Два точні збіги після нормалізації — вибір лишається за людиною.
+    dupes = [
+        {"id": 1, "value": "Дніпро"},
+        {"id": 2, "value": "м. Дніпро"},
+    ]
+    assert _find_exact_match(dupes, "Дніпро") is None
 
 
 async def test_config_flow_yasno_address_no_cities(

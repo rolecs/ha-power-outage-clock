@@ -1,21 +1,24 @@
 """Config flow: налаштування через інтерфейс.
 
 Багатосторінковий майстер:
-- крок 1: область (+ прапорець свого джерела);
+- крок 1: регіон (+ прапорець свого джерела);
 - якщо своє джерело — крок URL+формат;
-- якщо область Yasno — крок вибору режиму «За групою» / «За адресою»;
+- якщо регіон Yasno — крок вибору режиму «За групою» / «За адресою»;
 - режим «За групою»: живий запит джерела -> крок з випадаючим
   списком груп (список береться з самого джерела, а не вгадується)
   + інтервал опитування;
-- режим «За адресою» (тільки Yasno): для областей з населеними
+- режим «За адресою» (тільки Yasno): для регіонів з населеними
   пунктами — спочатку пошук населеного пункту і вибір зі списку
   (прапорець hasCities з /regions), потім пошук вулиці -> вибір
   вулиці зі списку -> пошук будинку -> вибір будинку зі списку ->
   група визначається сама через API адрес і показується перед
   завершенням (+ інтервал). Якщо пошук повернув рівно один
-  збіг — крок вибору пропускається і майстер іде одразу далі.
+  збіг або точну назву — крок вибору пропускається і майстер іде
+  одразу далі. Точний збіг — після нормалізації (регістр, префікси
+  типу «м. » / «вул. »); якщо точних збігів кілька — показується
+  крок вибору, як раніше.
   ID населеного пункту (cityId) передається у всі запити адрес —
-  без нього для областей з містами пошук дає дублікати з усієї
+  без нього для регіонів з містами пошук дає дублікати з усієї
   області, а визначення групи — 404.
 Група перевіряється живим запитом до джерела одразу на кроці
 групи/підтвердження: невідома група або недоступне джерело —
@@ -128,8 +131,58 @@ async def _async_check_source(
     return None
 
 
+# Префікси типу населеного пункту / вулиці, які Yasno додає до
+# назви («м. Дніпро», «вул. Вінницька»). При порівнянні точного
+# збігу вони зрізаються з обох боків — запиту і значення.
+_ADDRESS_PREFIXES = (
+    "м.",
+    "с.",
+    "смт",
+    "с-ще",
+    "селище",
+    "місто",
+    "вул.",
+    "пров.",
+    "просп.",
+    "пл.",
+    "б-р",
+    "бул.",
+    "пер.",
+    "шосе",
+    "наб.",
+    "туп.",
+)
+
+
+def _normalize_address_value(value: str) -> str:
+    """Нормалізувати назву для порівняння точного збігу."""
+    text = value.strip().casefold()
+    for prefix in _ADDRESS_PREFIXES:
+        if text.startswith(prefix):
+            text = text[len(prefix):].strip(" .")
+            break
+    return text.strip()
+
+
+def _find_exact_match(items: list[dict], query: str) -> dict | None:
+    """Знайти елемент, чия назва точно дорівнює запиту.
+
+    Порівняння — після нормалізації (регістр, префікси типу
+    «м. » / «вул. »). Повертає елемент, якщо точний збіг рівно
+    один, інакше None (немає збігу або їх кілька — тоді показуємо
+    крок вибору зі списку, як раніше).
+    """
+    wanted = _normalize_address_value(query)
+    if not wanted:
+        return None
+    matches = [
+        item for item in items if _normalize_address_value(str(item["value"])) == wanted
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _region_options() -> list[SelectOptionDict]:
-    """Опції області: українська назва -> ключ."""
+    """Опції регіону: українська назва -> ключ."""
     return [
         SelectOptionDict(label=info["name"], value=slug)
         for slug, info in REGIONS.items()
@@ -145,7 +198,7 @@ def _format_options() -> list[SelectOptionDict]:
 
 
 def _mode_options() -> list[SelectOptionDict]:
-    """Опції режиму вибору групи для Yasno-областей."""
+    """Опції режиму вибору групи для Yasno-регіонів."""
     return [
         SelectOptionDict(label="За групою", value=MODE_GROUP),
         SelectOptionDict(label="За адресою будинку", value=MODE_ADDRESS),
@@ -153,7 +206,7 @@ def _mode_options() -> list[SelectOptionDict]:
 
 
 def _region_schema(defaults: dict[str, Any]) -> vol.Schema:
-    """Схема кроку області."""
+    """Схема кроку регіону."""
     return vol.Schema(
         {
             vol.Required(
@@ -427,7 +480,7 @@ class _FlowSteps:
         self._is_reconfigure = False
 
     def _city_id(self) -> int | None:
-        """ID населеного пункту для API адрес (None — область без міст)."""
+        """ID населеного пункту для API адрес (None — регіон без міст)."""
         city_id = self._data.get(CONF_CITY_ID)
         return int(city_id) if city_id is not None else None
 
@@ -460,7 +513,7 @@ class _FlowSteps:
         return None
 
     async def _async_after_region(self) -> ConfigFlowResult:
-        """Після кроку області: своє джерело -> custom, Yasno ->
+        """Після кроку регіону: своє джерело -> custom, Yasno ->
         вибір режиму, інакше — список груп -> крок групи."""
         if self._data.get(CONF_USE_CUSTOM_SOURCE):
             return await self.async_step_custom()
@@ -490,7 +543,7 @@ class _FlowSteps:
         return await self.async_step_group()
 
     async def _async_address_start(self) -> ConfigFlowResult:
-        """Початок режиму «за адресою»: чи є в області населені пункти.
+        """Початок режиму «за адресою»: чи є в регіоні населені пункти.
 
         Прапорець hasCities — з живого /regions Yasno. Якщо міст
         нема (Київ) — кроки міста пропускаються взагалі, cityId
@@ -519,7 +572,8 @@ class _FlowSteps:
     ) -> ConfigFlowResult:
         """Крок пошуку населеного пункту (режим «за адресою»).
 
-        Рівно один збіг — одразу до пошуку вулиці, без кроку вибору.
+        Рівно один збіг або точна назва — одразу до пошуку вулиці,
+        без кроку вибору.
         """
         if user_input is not None:
             self._data.update(user_input)
@@ -548,6 +602,12 @@ class _FlowSteps:
                 )
             if len(self._cities) == 1:
                 self._apply_city(str(self._cities[0]["id"]))
+                return await self.async_step_street_query()
+            exact = _find_exact_match(
+                self._cities, user_input[CONF_CITY_QUERY]
+            )
+            if exact is not None:
+                self._apply_city(str(exact["id"]))
                 return await self.async_step_street_query()
             return await self.async_step_city()
         return self.async_show_form(
@@ -609,7 +669,7 @@ class _FlowSteps:
     async def async_step_mode(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Крок вибору режиму для Yasno-областей."""
+        """Крок вибору режиму для Yasno-регіонів."""
         if user_input is not None:
             self._data.update(user_input)
             return await self._async_after_mode()
@@ -623,7 +683,8 @@ class _FlowSteps:
     ) -> ConfigFlowResult:
         """Крок пошуку вулиці (режим «за адресою»).
 
-        Рівно один збіг — одразу до пошуку будинку, без кроку вибору.
+        Рівно один збіг або точна назва — одразу до пошуку будинку,
+        без кроку вибору.
         """
         if user_input is not None:
             self._data.update(user_input)
@@ -651,6 +712,12 @@ class _FlowSteps:
                 )
             if len(self._streets) == 1:
                 self._apply_street(str(self._streets[0]["id"]))
+                return await self.async_step_house_query()
+            exact = _find_exact_match(
+                self._streets, user_input[CONF_STREET_QUERY]
+            )
+            if exact is not None:
+                self._apply_street(str(exact["id"]))
                 return await self.async_step_house_query()
             return await self.async_step_street()
         return self.async_show_form(
@@ -684,7 +751,8 @@ class _FlowSteps:
     ) -> ConfigFlowResult:
         """Крок пошуку будинку (режим «за адресою»).
 
-        Рівно один збіг — одразу до визначення групи, без кроку вибору.
+        Рівно один збіг або точний номер — одразу до визначення
+        групи, без кроку вибору.
         """
         if user_input is not None:
             self._data.update(user_input)
@@ -713,6 +781,12 @@ class _FlowSteps:
                 )
             if len(self._houses) == 1:
                 self._apply_house(str(self._houses[0]["id"]))
+                return await self._async_after_house_choice("house_query")
+            exact = _find_exact_match(
+                self._houses, user_input[CONF_HOUSE_QUERY]
+            )
+            if exact is not None:
+                self._apply_house(str(exact["id"]))
                 return await self._async_after_house_choice("house_query")
             return await self.async_step_house()
         return self.async_show_form(
@@ -866,7 +940,7 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
     async def async_step_schedule(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Гілка розкладу: крок області з поточними значеннями."""
+        """Гілка розкладу: крок регіону з поточними значеннями."""
         # У HA 2026.11 у OptionsFlow нема атрибута _config_entry
         # (він був тільки у застарілого OptionsFlowWithConfigEntry) —
         # запис доступний тільки через властивість config_entry.
@@ -979,7 +1053,7 @@ class HaPowerOutageClockConfigFlow(_FlowSteps, ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Перший крок: область і прапорець свого джерела."""
+        """Перший крок: регіон і прапорець свого джерела."""
         self._region_step_id = "user"
         if user_input is not None:
             self._data.update(user_input)

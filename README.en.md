@@ -97,7 +97,7 @@ with settlements (Dnipro) — first search the settlement and
 pick it from the list, then search the
 street → pick the street from the list → search the house →
 pick the house from the list. If a search returns exactly one
-match, the selection step is skipped. The group is found automatically
+match, or an exact name, the selection step is skipped. The group is found automatically
 via the public Yasno API and shown before finishing (for
 example, Kyiv, Khreshchatyk St 1 — group 19.1; Dnipro, Dnipro city,
 Vinnitska St 1 — group 17.1). The entry title
