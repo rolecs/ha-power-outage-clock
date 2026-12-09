@@ -111,12 +111,14 @@ def test_gpv():
         ],
         repr(stats_for_days(days)),
     )
-    # Перший прогін: кожен слот — один шар; 13:30–14:00 (слот 27) — on,
-    # 06:00–06:30 (слот 12) — off.
-    slivers = update_slivers(None, parsed["halves"]["today"], parsed["halves"]["tomorrow"])
+    # Перший прогін: історії нема — смужок ніде немає, сектори
+    # справжнього розміру (шар із поточним станом роздував би
+    # кожен сектор на 4 одиниці — баг до v0.3.5).
+    slivers = update_slivers(None, None, None, parsed["halves"]["today"], parsed["halves"]["tomorrow"])
     check(
-        "gpv: slivers першого прогону",
-        slivers["today"][27] == ["on"] and slivers["today"][12] == ["off"],
+        "gpv: slivers першого прогону — усі порожні",
+        all(h == [] for h in slivers["today"])
+        and all(h == [] for h in slivers["tomorrow"]),
         repr(slivers["today"][12:28]),
     )
     return parsed, slivers
@@ -138,7 +140,13 @@ def test_gpv_second_run(prev=None, prev_slivers=None):
     days = parsed["days"]
     diff = compute_diff(prev["days"], days)
     appeared = compute_appeared(prev["days"], days)
-    slivers = update_slivers(prev_slivers, parsed["halves"]["today"], parsed["halves"]["tomorrow"])
+    slivers = update_slivers(
+        prev_slivers,
+        prev["halves"]["today"],
+        prev["halves"]["tomorrow"],
+        parsed["halves"]["today"],
+        parsed["halves"]["tomorrow"],
+    )
     check(
         "gpv-2: інтервали сьогодні 06:00–08:00, 12:00–14:00, 16:00–20:00",
         off_intervals(days[0]) == [(360, 480), (720, 840), (960, 1200)],
@@ -177,15 +185,16 @@ def test_gpv_second_run(prev=None, prev_slivers=None):
         ),
         repr(diff),
     )
-    # Півгодина 27 (13:30–14:00): було on, стало off -> історія ['off', 'on'].
+    # Півгодина 27 (13:30–14:00): було on, стало off -> один шар
+    # із ПОПЕРЕДНІМ станом; поточний стан у список не входить.
     check(
-        "gpv-2: slivers — змінений слот має 2 шари, найсвіжіший першим",
-        slivers["today"][27] == ["off", "on"],
+        "gpv-2: slivers — змінений слот має 1 шар (попередній стан)",
+        slivers["today"][27] == ["on"],
         repr(slivers["today"][27]),
     )
     check(
-        "gpv-2: slivers — незмінений слот має 1 шар",
-        slivers["today"][12] == ["off"],
+        "gpv-2: slivers — незмінений слот порожній",
+        slivers["today"][12] == [],
         repr(slivers["today"][12]),
     )
     check(

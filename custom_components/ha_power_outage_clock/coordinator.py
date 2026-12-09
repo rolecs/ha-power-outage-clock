@@ -206,6 +206,10 @@ class HaPowerOutageClockCoordinator(DataUpdateCoordinator[dict]):
         self._prev_days: list[dict] = []
         self._slivers: dict = {"today": [], "tomorrow": []}
         self._slivers_date: str | None = None
+        # Півгодини попереднього опитування — для смужок: список має
+        # містити тільки ПОПЕРЕДНІ стани, тож зміну ловимо порівнянням
+        # з попередніми halves, а не зі списком смужок.
+        self._prev_halves: dict | None = None
         # Останні відправлені сповіщення — щоб не слати той самий
         # diff/appeared на кожному опитуванні. Після рестарту HA
         # порожні: перше оновлення diff/appeared не дає, тож нічого
@@ -242,11 +246,15 @@ class HaPowerOutageClockCoordinator(DataUpdateCoordinator[dict]):
         if self._slivers_date is not None and today_label != self._slivers_date:
             # Настав новий день — історія смужок починається заново.
             self._slivers = {"today": [], "tomorrow": []}
+            self._prev_halves = None
         self._slivers = update_slivers(
             self._slivers,
+            self._prev_halves["today"] if self._prev_halves else None,
+            self._prev_halves["tomorrow"] if self._prev_halves else None,
             parsed["halves"]["today"],
             parsed["halves"]["tomorrow"],
         )
+        self._prev_halves = parsed["halves"]
         self._slivers_date = today_label
         data = {
             **parsed,

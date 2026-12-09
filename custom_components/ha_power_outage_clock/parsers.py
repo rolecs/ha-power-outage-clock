@@ -468,37 +468,45 @@ def compute_appeared(old_days: list[dict], new_days: list[dict]) -> list[dict]:
 
 
 def update_slivers(
-    prev_slivers: dict | None, halves_today: str, halves_tomorrow: str
+    prev_slivers: dict | None,
+    prev_halves_today: str | None,
+    prev_halves_tomorrow: str | None,
+    halves_today: str,
+    halves_tomorrow: str,
 ) -> dict:
     """Смужки історії змін: по одному списку на кожну півгодину.
 
-    Коли слот змінюється — новий стан дописується на початок списку
-    (найсвіжіший першим), старі зсуваються. Сьогодні — макс. 6 шарів,
-    завтра — макс. 10, як чекає картка. На першому прогоні кожен
-    слот отримує один шар зі своїм поточним станом.
+    Список — ТІЛЬКИ попередні стани слота (найсвіжіший першим);
+    поточний стан у список НЕ входить. Картка малює кожен шар
+    зі зсувом +4 одиниці назовні (сьогодні) / всередину (завтра),
+    тож шар із поточним станом невидимо роздував би сектор рівно
+    на ширину смужки (баг до v0.3.5: кожен сектор здавався більшим,
+    хоча смужки нібито не було видно). На першому прогоні історії
+    нема — усі списки порожні. Коли слот змінюється, його попередній
+    стан стає найсвіжішим шаром. Сьогодні — макс. 6 шарів,
+    завтра — макс. 10, як чекає картка.
     """
     prev = prev_slivers if isinstance(prev_slivers, dict) else {}
     result: dict[str, list] = {}
-    for key, halves, cap in (
-        ("today", halves_today, MAX_SLIVERS_TODAY),
-        ("tomorrow", halves_tomorrow, MAX_SLIVERS_TOMORROW),
+    for key, prev_halves, halves, cap in (
+        ("today", prev_halves_today, halves_today, MAX_SLIVERS_TODAY),
+        ("tomorrow", prev_halves_tomorrow, halves_tomorrow, MAX_SLIVERS_TOMORROW),
     ):
         prev_day = prev.get(key) or []
         items: list[list[str]] = []
-        if len(halves) != 48:
+        if len(halves) != 48 or not prev_halves or len(prev_halves) != 48:
             items = [[] for _ in range(48)]
         else:
             for i in range(48):
                 current = _HALF_STATE[halves[i]]
+                prev_state = _HALF_STATE[prev_halves[i]]
                 hist = (
                     prev_day[i]
                     if len(prev_day) > i and isinstance(prev_day[i], list)
                     else []
                 )
-                if not hist:
-                    items.append([current])
-                elif hist[0] != current:
-                    items.append([current, *hist[: cap - 1]])
+                if prev_state != current:
+                    items.append([prev_state, *hist[: cap - 1]])
                 else:
                     items.append(hist)
         result[key] = items
