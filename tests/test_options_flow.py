@@ -16,23 +16,30 @@ from unittest.mock import AsyncMock, patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ha_power_outage_clock.config_flow import (
-    _notify_schema,
+    _notify_service_schema,
 )
 from custom_components.ha_power_outage_clock.const import (
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
+    CONF_NOTIFY_CHANNEL,
     CONF_NOTIFY_ENABLED,
     CONF_NOTIFY_LANGUAGE,
     CONF_NOTIFY_MOBILE_APP,
+    CONF_NOTIFY_SEND_TEST,
+    CONF_NOTIFY_SERVICE,
     CONF_NOTIFY_TELEGRAM,
     CONF_REGION,
     CONF_SCAN_INTERVAL,
     CONF_USE_CUSTOM_SOURCE,
     DOMAIN,
+    NOTIFY_CHANNEL_MOBILE_APP,
+    NOTIFY_CHANNEL_NONE,
+    NOTIFY_CHANNEL_TELEGRAM,
 )
 
 
@@ -116,14 +123,15 @@ async def test_options_flow_schedule_branch_saves(
     assert result["step_id"] == "notify"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {
-            CONF_NOTIFY_ENABLED: False,
-            CONF_NOTIFY_TELEGRAM: "",
-            CONF_NOTIFY_MOBILE_APP: "",
-        },
+        {CONF_NOTIFY_CHANNEL: NOTIFY_CHANNEL_NONE},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
+
+    assert entry.options[CONF_NOTIFY_ENABLED] is False
+    assert entry.options[CONF_NOTIFY_CHANNEL] == NOTIFY_CHANNEL_NONE
+    assert entry.options[CONF_NOTIFY_TELEGRAM] == ""
+    assert entry.options[CONF_NOTIFY_MOBILE_APP] == ""
 
     state = hass.states.get("sensor.ha_power_outage_schedule")
     assert state is not None and state.state == "1.1 черга"
@@ -147,17 +155,25 @@ async def test_options_flow_notify_branch_preserves_schedule(
     result = await _choose(hass, result["flow_id"], "notify")
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
+        {CONF_NOTIFY_CHANNEL: NOTIFY_CHANNEL_TELEGRAM},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "notify_service"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
         {
-            CONF_NOTIFY_ENABLED: True,
-            CONF_NOTIFY_TELEGRAM: "notify.telegram",
-            CONF_NOTIFY_MOBILE_APP: "",
+            CONF_NOTIFY_SERVICE: "notify.telegram",
+            CONF_NOTIFY_SEND_TEST: False,
+            CONF_NOTIFY_LANGUAGE: "uk",
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
 
     assert entry.options[CONF_NOTIFY_ENABLED] is True
+    assert entry.options[CONF_NOTIFY_CHANNEL] == NOTIFY_CHANNEL_TELEGRAM
     assert entry.options[CONF_NOTIFY_TELEGRAM] == "notify.telegram"
+    assert entry.options[CONF_NOTIFY_MOBILE_APP] == ""
     # Налаштування розкладу не затерлися.
     assert entry.options[CONF_REGION] == "vinnytsia"
     assert entry.options[CONF_GROUP] == "3.2"
@@ -165,29 +181,34 @@ async def test_options_flow_notify_branch_preserves_schedule(
     assert state is not None and state.state == "3.2 черга"
 
 
-async def test_notify_service_fields_are_optional(
+async def test_notify_service_schema_field_order(
     hass: HomeAssistant, enable_custom_integrations
 ):
-    """Служби — Optional, а не Required.
+    """Крок служби: служба, тест, мова — мова внизу.
 
-    Значення «Не надсилати» — порожній рядок, а фронтенд HA
-    (ha-form.ts) вважає порожній рядок в обов'язковому полі
-    незаповненим і не дає надіслати форму: «Не всі обов'язкові
-    поля заповнені». Бекенд при цьому порожній рядок приймав —
-    помилка тільки у фронтенді, тому тест перевіряє саме схему.
+    Служба — Optional: «Не надсилати» — порожній рядок,
+    а фронтенд HA (ha-form.ts) вважає порожній рядок
+    в обов'язковому полі незаповненим («Не всі обов'язкові
+    поля заповнені», урок v0.3.10).
     """
-    schema = _notify_schema(hass, {})
-    keys = {key.schema: key for key in schema.schema}
-    assert isinstance(keys[CONF_NOTIFY_TELEGRAM], vol.Optional)
-    assert isinstance(keys[CONF_NOTIFY_MOBILE_APP], vol.Optional)
-    assert isinstance(keys[CONF_NOTIFY_ENABLED], vol.Required)
-    assert isinstance(keys[CONF_NOTIFY_LANGUAGE], vol.Required)
+    schema = _notify_service_schema(
+        hass, NOTIFY_CHANNEL_MOBILE_APP, {"notify_language": "auto"}
+    )
+    keys = [key.schema for key in schema.schema]
+    assert keys == [
+        CONF_NOTIFY_SERVICE,
+        CONF_NOTIFY_SEND_TEST,
+        CONF_NOTIFY_LANGUAGE,
+    ]
+    markers = {key.schema: key for key in schema.schema}
+    assert isinstance(markers[CONF_NOTIFY_SERVICE], vol.Optional)
+    assert isinstance(markers[CONF_NOTIFY_LANGUAGE], vol.Required)
 
 
 async def test_notify_step_telegram_hint(
     hass: HomeAssistant, enable_custom_integrations, aioclient_mock
 ):
-    """Крок сповіщень: без notify.telegram — підказка, де його взяти."""
+    """Крок служби Telegram: без notify.telegram — підказка, де його взяти."""
     text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
     aioclient_mock.get(VINNYTSIA_URL, text=text)
 
@@ -197,6 +218,11 @@ async def test_notify_step_telegram_hint(
 
     result = await _open_menu(hass, entry)
     result = await _choose(hass, result["flow_id"], "notify")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_NOTIFY_CHANNEL: NOTIFY_CHANNEL_TELEGRAM},
+    )
+    assert result["step_id"] == "notify_service"
     hint = result["description_placeholders"]["telegram_hint"]
     assert "Telegram" in hint and "notify.telegram" in hint
 
@@ -204,4 +230,135 @@ async def test_notify_step_telegram_hint(
     hass.services.async_register("notify", "telegram", lambda call: None)
     result = await _open_menu(hass, entry)
     result = await _choose(hass, result["flow_id"], "notify")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_NOTIFY_CHANNEL: NOTIFY_CHANNEL_TELEGRAM},
+    )
     assert result["description_placeholders"]["telegram_hint"] == ""
+
+
+async def _open_notify_service(
+    hass: HomeAssistant, entry: MockConfigEntry, channel: str
+):
+    """Меню -> канал -> крок служби; повертає FORM-результат кроку служби."""
+    result = await _open_menu(hass, entry)
+    result = await _choose(hass, result["flow_id"], "notify")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_NOTIFY_CHANNEL: channel}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "notify_service"
+    return result
+
+
+async def test_notify_test_message_sent(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Тестове сповіщення: прапорець увімкнено — служба викликається
+    з тестовим текстом, налаштування зберігаються."""
+    text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
+    aioclient_mock.get(VINNYTSIA_URL, text=text)
+
+    calls: list[dict] = []
+
+    async def _fake_notify(call):
+        calls.append(dict(call.data))
+
+    hass.services.async_register(
+        "notify", "mobile_app_test", _fake_notify
+    )
+
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data())
+    entry.add_to_hass(hass)
+    await _setup_entry(hass, entry)
+
+    result = await _open_notify_service(
+        hass, entry, NOTIFY_CHANNEL_MOBILE_APP
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NOTIFY_SERVICE: "notify.mobile_app_test",
+            CONF_NOTIFY_SEND_TEST: True,
+            CONF_NOTIFY_LANGUAGE: "uk",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    assert len(calls) == 1
+    assert calls[0]["message"] == (
+        "Тестове сповіщення: годинник відключень працює."
+    )
+    assert entry.options[CONF_NOTIFY_ENABLED] is True
+    assert entry.options[CONF_NOTIFY_MOBILE_APP] == "notify.mobile_app_test"
+
+
+async def test_notify_test_without_service(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Тест без служби: форма показується знову з помилкою,
+    нічого не зберігається."""
+    text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
+    aioclient_mock.get(VINNYTSIA_URL, text=text)
+
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data())
+    entry.add_to_hass(hass)
+    await _setup_entry(hass, entry)
+
+    result = await _open_notify_service(
+        hass, entry, NOTIFY_CHANNEL_MOBILE_APP
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NOTIFY_SERVICE: "",
+            CONF_NOTIFY_SEND_TEST: True,
+            CONF_NOTIFY_LANGUAGE: "uk",
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "notify_service"
+    assert result["errors"] == {"base": "test_no_service"}
+    assert entry.options == {}
+
+
+async def test_notify_test_failed_service(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Тест у службу, яка падає при виклику: форма показується
+    знову з помилкою, нічого не зберігається.
+
+    Неіснуючу службу сюди не підсунути — селектор у схемі
+    відхиляє значення не зі списку ще до кроку, тому служба
+    зареєстрована, але кидає помилку при виклику.
+    """
+    text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
+    aioclient_mock.get(VINNYTSIA_URL, text=text)
+
+    async def _failing_notify(call):
+        raise HomeAssistantError("push failed")
+
+    hass.services.async_register(
+        "notify", "mobile_app_broken", _failing_notify
+    )
+
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data())
+    entry.add_to_hass(hass)
+    await _setup_entry(hass, entry)
+
+    result = await _open_notify_service(
+        hass, entry, NOTIFY_CHANNEL_MOBILE_APP
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NOTIFY_SERVICE: "notify.mobile_app_broken",
+            CONF_NOTIFY_SEND_TEST: True,
+            CONF_NOTIFY_LANGUAGE: "uk",
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "notify_service"
+    assert result["errors"] == {"base": "test_failed"}
+    assert entry.options == {}

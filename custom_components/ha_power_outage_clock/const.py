@@ -23,11 +23,23 @@ CONF_ADDRESS_CITY = "address_city"
 CONF_ADDRESS_STREET = "address_street"
 CONF_ADDRESS_HOUSE = "address_house"
 
-# Сповіщення (options flow): увімкнути/вимкнути і служби notify.*.
-# Порожній рядок — «не надсилати».
+# Сповіщення (options flow): канал (без сповіщень / застосунок /
+# Telegram) і служби notify.*. Порожній рядок — «не надсилати».
+# Прапорець CONF_NOTIFY_ENABLED похідний: увімкнено, коли канал
+# вибрано і службу вибрано. Внутрішня модель (служби, мова)
+# не змінилася — координатор читає ті самі ключі.
 CONF_NOTIFY_ENABLED = "notify_enabled"
 CONF_NOTIFY_TELEGRAM = "notify_telegram"
 CONF_NOTIFY_MOBILE_APP = "notify_mobile_app"
+CONF_NOTIFY_CHANNEL = "notify_channel"
+NOTIFY_CHANNEL_NONE = "none"
+NOTIFY_CHANNEL_MOBILE_APP = "mobile_app"
+NOTIFY_CHANNEL_TELEGRAM = "telegram"
+# Тимчасові ключі кроку служби: не зберігаються в записі,
+# на збереженні розкладаються в CONF_NOTIFY_TELEGRAM /
+# CONF_NOTIFY_MOBILE_APP і CONF_NOTIFY_ENABLED.
+CONF_NOTIFY_SERVICE = "notify_service"
+CONF_NOTIFY_SEND_TEST = "notify_send_test"
 
 # Мова сповіщень (options flow): "auto" — за мовою інтерфейсу
 # Home Assistant (hass.config.language), "uk"/"en" — вручну.

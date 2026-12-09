@@ -126,7 +126,9 @@
       "no_streets": "No street found for this search. Try another spelling.",
       "no_houses": "No house found for this search. Try another number.",
       "no_cities": "No settlement found for this search. Try another spelling.",
-      "no_group_for_address": "Yasno did not return a group for this address. There may be no outage data for it — try another address or pick the group manually in “By group” mode."
+      "no_group_for_address": "Yasno did not return a group for this address. There may be no outage data for it — try another address or pick the group manually in “By group” mode.",
+      "test_no_service": "Pick a service to send the test notification.",
+      "test_failed": "Could not send the test notification. Check the service."
     },
     "step": {
       "init": {
@@ -232,18 +234,22 @@
         }
       },
       "notify": {
-        "title": "Notifications",
-        "description": "Send a message when the schedule changes or tomorrow's schedule appears. The built-in notifications and the blueprint automation together will send each message twice. {telegram_hint}",
+        "title": "Notification channel",
+        "description": "Choose where to send notifications about schedule changes. The service for the chosen channel is picked on the next step.",
         "data": {
-          "notify_enabled": "Enable notifications",
-          "notify_language": "Notification language",
-          "notify_telegram": "Telegram service",
-          "notify_mobile_app": "Home Assistant app service"
+          "notify_channel": "Notification channel"
+        }
+      },
+      "notify_service": {
+        "title": "Notification service",
+        "description": "Pick the service to send notifications through. {telegram_hint}",
+        "data": {
+          "notify_service": "Service",
+          "notify_send_test": "Send a test notification",
+          "notify_language": "Notification language"
         },
         "data_description": {
-          "notify_language": "“Auto” follows the Home Assistant interface language.",
-          "notify_telegram": "Notification service for Telegram, e.g. notify.telegram. Leave as “Do not send” if Telegram is not set up.",
-          "notify_mobile_app": "Notification service of the Home Assistant app, e.g. notify.mobile_app_iphone. Leave as “Do not send” if not needed."
+          "notify_language": "“Auto” follows the Home Assistant interface language."
         }
       }
     }

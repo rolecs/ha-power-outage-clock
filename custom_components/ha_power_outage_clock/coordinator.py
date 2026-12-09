@@ -166,18 +166,53 @@ async def async_fetch_groups(hass: HomeAssistant, url: str, fmt: str) -> list[st
     return groups
 
 
-def notify_language(hass: HomeAssistant, entry: ConfigEntry) -> str:
-    """Мова тексту сповіщень: ручна (uk/en) або за мовою інтерфейсу HA.
+def effective_notify_language(hass: HomeAssistant, setting: str) -> str:
+    """Мова тексту сповіщень за налаштуванням мови.
 
+    Ручна (uk/en) — як є; «auto» — за мовою інтерфейсу HA.
     Невідома мова інтерфейсу (не uk/en) — англійська.
     """
-    manual = str(get_config_value(entry, CONF_NOTIFY_LANGUAGE, NOTIFY_LANG_AUTO) or "")
-    if manual in (NOTIFY_LANG_UK, NOTIFY_LANG_EN):
-        return manual
+    setting = str(setting or "").lower()
+    if setting in (NOTIFY_LANG_UK, NOTIFY_LANG_EN):
+        return setting
     ui = str(getattr(hass.config, "language", "") or "").lower()
     if ui in (NOTIFY_LANG_UK, NOTIFY_LANG_EN):
         return ui
     return NOTIFY_LANG_EN
+
+
+def notify_language(hass: HomeAssistant, entry: ConfigEntry) -> str:
+    """Мова тексту сповіщень: ручна (uk/en) або за мовою інтерфейсу HA."""
+    manual = str(get_config_value(entry, CONF_NOTIFY_LANGUAGE, NOTIFY_LANG_AUTO) or "")
+    return effective_notify_language(hass, manual)
+
+
+def test_notify_message(language: str) -> str:
+    """Текст тестового сповіщення з кроку сповіщень."""
+    if language == NOTIFY_LANG_EN:
+        return "Test notification: the outage clock is working."
+    return "Тестове сповіщення: годинник відключень працює."
+
+
+async def async_send_test_notification(
+    hass: HomeAssistant, service: str, language_setting: str
+) -> None:
+    """Надіслати тестове сповіщення через службу notify.*.
+
+    service — повне ім'я («notify.telegram»); language_setting —
+    значення поля мови з форми («auto»/«uk»/«en»).
+    Помилка служби (немає служби, не надіслалося) — винятком
+    назовні, щоб форма показала помилку і не збереглася.
+    """
+    domain, name = service.split(".", 1)
+    message = test_notify_message(
+        effective_notify_language(hass, language_setting)
+    )
+    # blocking=True: помилка служби має дійти сюди винятком,
+    # інакше тест мовчки «пройде», а помилка лише запишеться в лог.
+    await hass.services.async_call(
+        domain, name, {"message": message}, blocking=True
+    )
 
 
 def format_notify_message(

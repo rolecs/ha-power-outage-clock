@@ -26,7 +26,10 @@
 Reconfigure — той самий ланцюжок без перевстановлення.
 Options flow: меню «Розклад» / «Сповіщення»; гілка розкладу —
 той самий ланцюжок + крок сповіщень, гілка сповіщень — одразу
-крок сповіщень.
+крок сповіщень. Сповіщення: спочатку канал (без сповіщень /
+застосунок / Telegram), потім служба цього каналу, тестове
+сповіщення і мова внизу. Прапорець «Увімкнути сповіщення»
+прибрано — його замінює вибір каналу.
 """
 
 from __future__ import annotations
@@ -64,9 +67,12 @@ from .const import (
     CONF_HOUSE_ID,
     CONF_HOUSE_QUERY,
     CONF_MODE,
+    CONF_NOTIFY_CHANNEL,
     CONF_NOTIFY_ENABLED,
     CONF_NOTIFY_LANGUAGE,
     CONF_NOTIFY_MOBILE_APP,
+    CONF_NOTIFY_SEND_TEST,
+    CONF_NOTIFY_SERVICE,
     CONF_NOTIFY_TELEGRAM,
     CONF_REGION,
     CONF_SCAN_INTERVAL,
@@ -81,13 +87,21 @@ from .const import (
     MIN_SCAN_INTERVAL,
     MODE_ADDRESS,
     MODE_GROUP,
+    NOTIFY_CHANNEL_MOBILE_APP,
+    NOTIFY_CHANNEL_NONE,
+    NOTIFY_CHANNEL_TELEGRAM,
     REGIONS,
     is_yasno_region,
     region_source,
     resolve_source,
     yasno_ids,
 )
-from .coordinator import async_fetch_groups, async_fetch_schedule, get_config_value
+from .coordinator import (
+    async_fetch_groups,
+    async_fetch_schedule,
+    async_send_test_notification,
+    get_config_value,
+)
 from .yasno_address import (
     YasnoAddressError,
     YasnoAddressNotFoundError,
@@ -400,11 +414,50 @@ def _group_schema(
     )
 
 
-def _notify_service_options(hass) -> list[SelectOptionDict]:
-    """Служби notify.*, які реально є в цьому HA, + «не надсилати»."""
+def _notify_channel_from(defaults: dict[str, Any]) -> str:
+    """Канал за збереженими службами: Telegram, застосунок або без сповіщень.
+
+    Старий інтерфейс дозволяв обидві служби одночасно — тоді
+    канал «telegram», а служба застосунку при перезбереженні
+    скидається: канал тепер один.
+    """
+    if str(defaults.get(CONF_NOTIFY_TELEGRAM, "") or "").strip():
+        return NOTIFY_CHANNEL_TELEGRAM
+    if str(defaults.get(CONF_NOTIFY_MOBILE_APP, "") or "").strip():
+        return NOTIFY_CHANNEL_MOBILE_APP
+    return NOTIFY_CHANNEL_NONE
+
+
+def _notify_channel_options() -> list[SelectOptionDict]:
+    """Канали сповіщень: без сповіщень / застосунок / Telegram."""
+    return [
+        SelectOptionDict(label="Без сповіщень", value=NOTIFY_CHANNEL_NONE),
+        SelectOptionDict(
+            label="Home Assistant app",
+            value=NOTIFY_CHANNEL_MOBILE_APP,
+        ),
+        SelectOptionDict(label="Telegram app", value=NOTIFY_CHANNEL_TELEGRAM),
+    ]
+
+
+def _notify_channel_service_options(
+    hass, channel: str
+) -> list[SelectOptionDict]:
+    """Служби notify.* для вибраного каналу + «не надсилати».
+
+    Telegram — тільки notify.telegram (якщо налаштовано),
+    застосунок — тільки notify.mobile_app_*.
+    «Не надсилати» лишається завжди: це вихід назад до
+    «Без сповіщень» і єдиний варіант, коли для Telegram
+    служби ще нема.
+    """
     services = hass.services.async_services_for_domain("notify")
+    if channel == NOTIFY_CHANNEL_TELEGRAM:
+        names = ["telegram"] if "telegram" in services else []
+    else:
+        names = sorted(n for n in services if n.startswith("mobile_app_"))
     options = [SelectOptionDict(label="Не надсилати", value="")]
-    for name in sorted(services):
+    for name in names:
         options.append(
             SelectOptionDict(label=f"notify.{name}", value=f"notify.{name}")
         )
@@ -444,37 +497,53 @@ def _telegram_hint(hass) -> str:
     )
 
 
-def _notify_schema(hass, defaults: dict[str, Any]) -> vol.Schema:
-    """Схема кроку сповіщень (options flow).
-
-    Служби — Optional, а не Required: значення «Не надсилати» —
-    це порожній рядок, а фронтенд HA вважає порожній рядок
-    у обов'язковому полі незаповненим і не дає надіслати форму
-    («Не всі обов'язкові поля заповнені»).
-    """
+def _notify_channel_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Схема кроку каналу сповіщень (options flow)."""
     return vol.Schema(
         {
             vol.Required(
-                CONF_NOTIFY_ENABLED,
-                default=defaults.get(CONF_NOTIFY_ENABLED, False),
+                CONF_NOTIFY_CHANNEL,
+                default=_notify_channel_from(defaults),
+            ): SelectSelector(
+                SelectSelectorConfig(options=_notify_channel_options())
+            ),
+        }
+    )
+
+
+def _notify_service_schema(
+    hass, channel: str, defaults: dict[str, Any]
+) -> vol.Schema:
+    """Схема кроку служби: служба каналу, тест, мова — мова внизу.
+
+    Служба — Optional, а не Required: значення «Не надсилати» —
+    це порожній рядок, а фронтенд HA вважає порожній рядок
+    у обов'язковому полі незаповненим і не дає надіслати форму
+    («Не всі обов'язкові поля заповнені», урок v0.3.10).
+    """
+    if channel == NOTIFY_CHANNEL_TELEGRAM:
+        service_default = str(defaults.get(CONF_NOTIFY_TELEGRAM, "") or "")
+    else:
+        service_default = str(defaults.get(CONF_NOTIFY_MOBILE_APP, "") or "")
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_NOTIFY_SERVICE,
+                default=service_default,
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=_notify_channel_service_options(hass, channel)
+                )
+            ),
+            vol.Required(
+                CONF_NOTIFY_SEND_TEST,
+                default=False,
             ): bool,
             vol.Required(
                 CONF_NOTIFY_LANGUAGE,
                 default=defaults.get(CONF_NOTIFY_LANGUAGE, "auto"),
             ): SelectSelector(
                 SelectSelectorConfig(options=_notify_language_options())
-            ),
-            vol.Optional(
-                CONF_NOTIFY_TELEGRAM,
-                default=defaults.get(CONF_NOTIFY_TELEGRAM, ""),
-            ): SelectSelector(
-                SelectSelectorConfig(options=_notify_service_options(hass))
-            ),
-            vol.Optional(
-                CONF_NOTIFY_MOBILE_APP,
-                default=defaults.get(CONF_NOTIFY_MOBILE_APP, ""),
-            ): SelectSelector(
-                SelectSelectorConfig(options=_notify_service_options(hass))
             ),
         }
     )
@@ -493,6 +562,7 @@ def _all_defaults(entry: ConfigEntry | None) -> dict[str, Any]:
         (CONF_ADDRESS_STREET, ""),
         (CONF_ADDRESS_HOUSE, ""),
         (CONF_NOTIFY_ENABLED, False),
+        (CONF_NOTIFY_CHANNEL, NOTIFY_CHANNEL_NONE),
         (CONF_NOTIFY_LANGUAGE, "auto"),
         (CONF_NOTIFY_TELEGRAM, ""),
         (CONF_NOTIFY_MOBILE_APP, ""),
@@ -1020,17 +1090,110 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
     async def async_step_notify(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Крок сповіщень."""
+        """Крок сповіщень: вибір каналу.
+
+        «Без сповіщень» — одразу зберегти і завершити.
+        Інакше — крок служби цього каналу.
+        """
         if not self._data:
             self._data = _all_defaults(self.config_entry)
         if user_input is not None:
             self._data.update(user_input)
-            return self._async_finish_options()
+            channel = str(user_input.get(CONF_NOTIFY_CHANNEL, ""))
+            if channel == NOTIFY_CHANNEL_NONE:
+                self._data[CONF_NOTIFY_ENABLED] = False
+                self._data[CONF_NOTIFY_CHANNEL] = NOTIFY_CHANNEL_NONE
+                self._data[CONF_NOTIFY_TELEGRAM] = ""
+                self._data[CONF_NOTIFY_MOBILE_APP] = ""
+                return self._async_finish_options()
+            return await self.async_step_notify_service()
         return self.async_show_form(
             step_id="notify",
-            data_schema=_notify_schema(self.hass, self._defaults()),
+            data_schema=_notify_channel_schema(self._defaults()),
+        )
+
+    async def async_step_notify_service(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Крок служби каналу: служба, тестове сповіщення, мова внизу.
+
+        Тест надсилається одразу при натисканні «Надіслати»,
+        до збереження: якщо службу не знайдено або надіслати
+        не вдалося — форма показується знову з помилкою
+        і нічого не зберігається.
+        """
+        if not self._data:
+            self._data = _all_defaults(self.config_entry)
+        channel = str(
+            self._data.get(
+                CONF_NOTIFY_CHANNEL,
+                _notify_channel_from(self._defaults()),
+            )
+        )
+        if user_input is not None:
+            service = str(user_input.get(CONF_NOTIFY_SERVICE, "") or "")
+            language = str(
+                user_input.get(CONF_NOTIFY_LANGUAGE, "auto") or "auto"
+            )
+            # Значення форми — в _data одразу: при помилці тесту
+            # форма показується знову з ними, а не зі старими.
+            # Зберігається все тільки після успішного тесту
+            # (або коли тест не замовлено).
+            self._data[CONF_NOTIFY_ENABLED] = bool(service)
+            self._data[CONF_NOTIFY_CHANNEL] = channel
+            self._data[CONF_NOTIFY_LANGUAGE] = language
+            if channel == NOTIFY_CHANNEL_TELEGRAM:
+                self._data[CONF_NOTIFY_TELEGRAM] = service
+                self._data[CONF_NOTIFY_MOBILE_APP] = ""
+            else:
+                self._data[CONF_NOTIFY_MOBILE_APP] = service
+                self._data[CONF_NOTIFY_TELEGRAM] = ""
+            if user_input.get(CONF_NOTIFY_SEND_TEST):
+                if not service:
+                    return self.async_show_form(
+                        step_id="notify_service",
+                        data_schema=_notify_service_schema(
+                            self.hass, channel, self._defaults()
+                        ),
+                        description_placeholders={
+                            "telegram_hint": _telegram_hint(self.hass)
+                            if channel == NOTIFY_CHANNEL_TELEGRAM
+                            else ""
+                        },
+                        errors={"base": "test_no_service"},
+                    )
+                try:
+                    await async_send_test_notification(
+                        self.hass, service, language
+                    )
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.warning(
+                        "Тестове сповіщення через %s не надіслалося: %s",
+                        service,
+                        err,
+                    )
+                    return self.async_show_form(
+                        step_id="notify_service",
+                        data_schema=_notify_service_schema(
+                            self.hass, channel, self._defaults()
+                        ),
+                        description_placeholders={
+                            "telegram_hint": _telegram_hint(self.hass)
+                            if channel == NOTIFY_CHANNEL_TELEGRAM
+                            else ""
+                        },
+                        errors={"base": "test_failed"},
+                    )
+            return self._async_finish_options()
+        return self.async_show_form(
+            step_id="notify_service",
+            data_schema=_notify_service_schema(
+                self.hass, channel, self._defaults()
+            ),
             description_placeholders={
                 "telegram_hint": _telegram_hint(self.hass)
+                if channel == NOTIFY_CHANNEL_TELEGRAM
+                else ""
             },
         )
 
@@ -1054,6 +1217,7 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
                 CONF_ADDRESS_STREET,
                 CONF_ADDRESS_HOUSE,
                 CONF_NOTIFY_ENABLED,
+                CONF_NOTIFY_CHANNEL,
                 CONF_NOTIFY_LANGUAGE,
                 CONF_NOTIFY_TELEGRAM,
                 CONF_NOTIFY_MOBILE_APP,

@@ -110,7 +110,7 @@ Example — in `examples/lovelace-card.yaml`.
 
 ## Notifications
 
-- **Built-in** (the main path): **Devices & services → Power Outage Clock → ⋮ → Settings → Notifications** — enable/disable, the Telegram service and the Home Assistant app service (dropdowns with the `notify.*` services that actually exist in your Home Assistant). When the schedule changes (`diff`) or tomorrow's schedule appears (`appeared`), the integration sends the message itself, with the same text as the blueprint. The same change is not notified twice.
+- **Built-in** (the main path): **Devices & services → Power Outage Clock → ⋮ → Settings → Notifications** — first the channel: "No notifications", "Home Assistant app" or "Telegram app", then the service for that channel (a dropdown with the `notify.*` services that actually exist in your Home Assistant), a "Send a test notification" checkbox, and the language at the bottom. When the schedule changes (`diff`) or tomorrow's schedule appears (`appeared`), the integration sends the message itself, with the same text as the blueprint. The same change is not notified twice. If there is no `notify.telegram` service, the service step shows a hint about where to get the Telegram bot.
 - Blueprint: `blueprints/automation/ha_power_outage_clock/notify.yaml` — the same event, but as a separate automation. Import: **Settings → Automations & scenes → Blueprints → Import blueprint**.
 
   Note: built-in notifications and the blueprint automation together will double every message — each message will arrive twice. Enable one or the other.
