@@ -47,6 +47,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -456,23 +457,60 @@ def _notify_channel_default(defaults: dict[str, Any]) -> str:
     return _notify_channel_from(defaults)
 
 
+def _telegram_notify_options(hass) -> list[SelectOptionDict]:
+    """Варіанти каналу Telegram: сутності notify.* чатів бота.
+
+    У HA 2026.11 служби notify.telegram більше нема: інтеграція
+    Telegram bot створює сутність notify.* на кожен дозволений
+    чат, надсилання — через notify.send_message з entity_id.
+    Стара служба notify.telegram (якщо ще існує) — теж варіант.
+    """
+    options: list[SelectOptionDict] = []
+    services = hass.services.async_services_for_domain("notify")
+    if "telegram" in services:
+        options.append(
+            SelectOptionDict(label="notify.telegram", value="notify.telegram")
+        )
+    registry = er.async_get(hass)
+    for entry in registry.entities.values():
+        if (
+            entry.domain != "notify"
+            or entry.platform != "telegram_bot"
+            or entry.disabled
+        ):
+            continue
+        state = hass.states.get(entry.entity_id)
+        friendly = (
+            state.attributes.get("friendly_name") if state else None
+        ) or entry.name or entry.original_name
+        label = (
+            f"{friendly} ({entry.entity_id})"
+            if friendly and friendly != entry.entity_id
+            else entry.entity_id
+        )
+        options.append(
+            SelectOptionDict(label=label, value=entry.entity_id)
+        )
+    options.sort(key=lambda option: option["label"].casefold())
+    return options
+
+
 def _notify_channel_service_options(
     hass, channel: str
 ) -> list[SelectOptionDict]:
-    """Служби notify.* для вибраного каналу — тільки справжні.
+    """Служби/сутності notify.* для вибраного каналу — тільки справжні.
 
-    Telegram — тільки notify.telegram (якщо налаштовано),
-    застосунок — тільки notify.mobile_app_*.
+    Telegram — сутності чатів бота (і стара notify.telegram,
+    якщо існує), застосунок — тільки notify.mobile_app_*.
     «Не надсилати» тут нема: вимкнути сповіщення — це канал
     «Без сповіщень» на попередньому кроці. Якщо список
     порожній — крок каналу показує помилку і до служби
     взагалі не переходить.
     """
-    services = hass.services.async_services_for_domain("notify")
     if channel == NOTIFY_CHANNEL_TELEGRAM:
-        names = ["telegram"] if "telegram" in services else []
-    else:
-        names = sorted(n for n in services if n.startswith("mobile_app_"))
+        return _telegram_notify_options(hass)
+    services = hass.services.async_services_for_domain("notify")
+    names = sorted(n for n in services if n.startswith("mobile_app_"))
     return [
         SelectOptionDict(label=f"notify.{name}", value=f"notify.{name}")
         for name in names

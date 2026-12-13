@@ -27,6 +27,7 @@ from custom_components.ha_power_outage_clock.const import (
 )
 from custom_components.ha_power_outage_clock.coordinator import (
     HaPowerOutageClockCoordinator,
+    async_send_notification,
     format_notify_message,
     notify_call_data,
 )
@@ -47,6 +48,36 @@ def test_notify_call_data():
     assert notify_call_data("notify.telegram", "текст", "/lovelace/0") == {
         "message": "текст"
     }
+
+
+async def test_async_send_notification(hass: HomeAssistant):
+    """Служба викликається напряму; сутність notify.* (Telegram
+    у HA 2026.11) — через notify.send_message з entity_id."""
+    calls: list[tuple[str, dict]] = []
+
+    async def _fake(call):
+        calls.append((call.service, dict(call.data)))
+
+    hass.services.async_register("notify", "mobile_app_phone", _fake)
+    hass.services.async_register("notify", "send_message", _fake)
+
+    await async_send_notification(
+        hass, "notify.mobile_app_phone", "текст", "/lovelace/0"
+    )
+    await async_send_notification(hass, "notify.rolbot", "текст")
+    await hass.async_block_till_done()
+
+    assert calls[0] == (
+        "mobile_app_phone",
+        {
+            "message": "текст",
+            "data": {"url": "/lovelace/0", "clickAction": "/lovelace/0"},
+        },
+    )
+    assert calls[1] == (
+        "send_message",
+        {"entity_id": "notify.rolbot", "message": "текст"},
+    )
 
 
 def test_format_notify_message():

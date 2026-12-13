@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ha_power_outage_clock.config_flow import (
@@ -374,6 +375,61 @@ async def test_notify_click_path(
         "url": "/my-ecoflow-river-2-pro",
         "clickAction": "/my-ecoflow-river-2-pro",
     }
+
+
+async def test_notify_telegram_entity(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Telegram у HA 2026.11 — сутність notify.* на чат бота,
+    служби notify.telegram нема. Канал має запропонувати
+    сутність, тест іде через notify.send_message з entity_id."""
+    text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
+    aioclient_mock.get(VINNYTSIA_URL, text=text)
+
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "notify",
+        "telegram_bot",
+        "123456789",
+        suggested_object_id="rolbot",
+    )
+    hass.states.async_set(
+        "notify.rolbot", "unknown", {"friendly_name": "ROLBOT"}
+    )
+
+    calls: list[dict] = []
+
+    async def _fake_send_message(call):
+        calls.append(dict(call.data))
+
+    hass.services.async_register(
+        "notify", "send_message", _fake_send_message
+    )
+
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data())
+    entry.add_to_hass(hass)
+    await _setup_entry(hass, entry)
+
+    result = await _open_notify_service(
+        hass, entry, NOTIFY_CHANNEL_TELEGRAM
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NOTIFY_SERVICE: "notify.rolbot",
+            CONF_NOTIFY_SEND_TEST: True,
+            CONF_NOTIFY_LANGUAGE: "uk",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    assert entry.options[CONF_NOTIFY_TELEGRAM] == "notify.rolbot"
+    assert len(calls) == 1
+    assert calls[0]["entity_id"] == "notify.rolbot"
+    assert calls[0]["message"] == (
+        "Тестове сповіщення: годинник відключень працює."
+    )
 
 
 async def test_notify_test_failed_service(

@@ -210,6 +210,40 @@ def notify_call_data(service: str, message: str, click_path: str) -> dict:
     return data
 
 
+async def async_send_notification(
+    hass: HomeAssistant,
+    service: str,
+    message: str,
+    click_path: str = "",
+    *,
+    blocking: bool = False,
+) -> None:
+    """Надіслати сповіщення через службу або сутність notify.*.
+
+    Застосунок — служба notify.mobile_app_*; Telegram у
+    HA 2026.11 — сутність notify.* на кожен дозволений чат,
+    надсилання через notify.send_message з entity_id (служби
+    notify.telegram більше нема). Якщо збережене значення —
+    справжня служба, викликаємо її напряму; інакше вважаємо
+    його entity_id сутності notify.
+    """
+    domain, name = service.split(".", 1)
+    if hass.services.has_service(domain, name):
+        await hass.services.async_call(
+            domain,
+            name,
+            notify_call_data(service, message, click_path),
+            blocking=blocking,
+        )
+        return
+    await hass.services.async_call(
+        "notify",
+        "send_message",
+        {"entity_id": service, "message": message},
+        blocking=blocking,
+    )
+
+
 async def async_send_test_notification(
     hass: HomeAssistant,
     service: str,
@@ -225,17 +259,13 @@ async def async_send_test_notification(
     Помилка служби (немає служби, не надіслалося) — винятком
     назовні, щоб форма показала помилку і не збереглася.
     """
-    domain, name = service.split(".", 1)
     message = test_notify_message(
         effective_notify_language(hass, language_setting)
     )
     # blocking=True: помилка служби має дійти сюди винятком,
     # інакше тест мовчки «пройде», а помилка лише запишеться в лог.
-    await hass.services.async_call(
-        domain,
-        name,
-        notify_call_data(service, message, click_path),
-        blocking=True,
+    await async_send_notification(
+        hass, service, message, click_path, blocking=True
     )
 
 
@@ -415,14 +445,10 @@ class HaPowerOutageClockCoordinator(DataUpdateCoordinator[dict]):
             ).strip()
             if not service or "." not in service:
                 continue
-            domain, name = service.split(".", 1)
             attempted = True
             try:
-                await self.hass.services.async_call(
-                    domain,
-                    name,
-                    notify_call_data(service, message, click_path),
-                    blocking=False,
+                await async_send_notification(
+                    self.hass, service, message, click_path
                 )
             except Exception as err:  # noqa: BLE001
                 failed = True
