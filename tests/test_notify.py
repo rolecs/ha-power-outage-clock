@@ -28,8 +28,25 @@ from custom_components.ha_power_outage_clock.const import (
 from custom_components.ha_power_outage_clock.coordinator import (
     HaPowerOutageClockCoordinator,
     format_notify_message,
+    notify_call_data,
 )
 from custom_components.ha_power_outage_clock.parsers import parse_gpv
+
+
+def test_notify_call_data():
+    """Шлях вкладки — тільки застосунку і тільки непорожній."""
+    assert notify_call_data(
+        "notify.mobile_app_phone", "текст", "/lovelace/0"
+    ) == {
+        "message": "текст",
+        "data": {"url": "/lovelace/0", "clickAction": "/lovelace/0"},
+    }
+    assert notify_call_data("notify.mobile_app_phone", "текст", "") == {
+        "message": "текст"
+    }
+    assert notify_call_data("notify.telegram", "текст", "/lovelace/0") == {
+        "message": "текст"
+    }
 
 
 def test_format_notify_message():

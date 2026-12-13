@@ -27,9 +27,11 @@ Reconfigure — той самий ланцюжок без перевстанов
 Options flow: меню «Розклад» / «Сповіщення»; гілка розкладу —
 той самий ланцюжок + крок сповіщень, гілка сповіщень — одразу
 крок сповіщень. Сповіщення: спочатку канал (без сповіщень /
-застосунок / Telegram), потім служба цього каналу, тестове
-сповіщення і мова внизу. Прапорець «Увімкнути сповіщення»
-прибрано — його замінює вибір каналу.
+застосунок / Telegram), потім служба цього каналу, для
+застосунку — шлях вкладки з годинником (натискання на
+сповіщення відкриває її), тестове сповіщення і мова внизу.
+Прапорець «Увімкнути сповіщення» прибрано — його замінює
+вибір каналу.
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ from .const import (
     CONF_HOUSE_QUERY,
     CONF_MODE,
     CONF_NOTIFY_CHANNEL,
+    CONF_NOTIFY_CLICK_PATH,
     CONF_NOTIFY_ENABLED,
     CONF_NOTIFY_LANGUAGE,
     CONF_NOTIFY_MOBILE_APP,
@@ -499,6 +502,17 @@ def _notify_channel_schema(defaults: dict[str, Any]) -> vol.Schema:
     )
 
 
+def _normalize_click_path(value: Any) -> str:
+    """Шлях вкладки: обрізати пробіли, додати «/» на початку.
+
+    Порожньо — головна сторінка. Повний URL лишається як є.
+    """
+    path = str(value or "").strip()
+    if not path or path.startswith(("/", "http://", "https://")):
+        return path
+    return "/" + path
+
+
 def _notify_service_schema(
     hass, channel: str, defaults: dict[str, Any]
 ) -> vol.Schema:
@@ -510,6 +524,9 @@ def _notify_service_schema(
     Дефолт — збережена служба каналу, а якщо її вже нема
     в списку — перша служба зі списку (список непорожній:
     крок каналу сюди не пускає без служб).
+    Для каналу застосунку — поле шляху вкладки з годинником
+    (Optional: порожнє значення — головна сторінка, а
+    Required з порожнім рядком фронтенд не відправить).
     """
     options = _notify_channel_service_options(hass, channel)
     values = [option["value"] for option in options]
@@ -518,26 +535,36 @@ def _notify_service_schema(
     else:
         service_default = str(defaults.get(CONF_NOTIFY_MOBILE_APP, "") or "")
     default = service_default if service_default in values else values[0]
-    return vol.Schema(
-        {
-            vol.Required(
-                CONF_NOTIFY_SERVICE,
-                default=default,
-            ): SelectSelector(
-                SelectSelectorConfig(options=options)
-            ),
-            vol.Required(
-                CONF_NOTIFY_SEND_TEST,
-                default=False,
-            ): bool,
-            vol.Required(
-                CONF_NOTIFY_LANGUAGE,
-                default=defaults.get(CONF_NOTIFY_LANGUAGE, "auto"),
-            ): SelectSelector(
-                SelectSelectorConfig(options=_notify_language_options())
-            ),
-        }
+    fields: dict[Any, Any] = {
+        vol.Required(
+            CONF_NOTIFY_SERVICE,
+            default=default,
+        ): SelectSelector(
+            SelectSelectorConfig(options=options)
+        ),
+    }
+    if channel == NOTIFY_CHANNEL_MOBILE_APP:
+        fields[
+            vol.Optional(
+                CONF_NOTIFY_CLICK_PATH,
+                default=defaults.get(CONF_NOTIFY_CLICK_PATH, ""),
+            )
+        ] = str
+    fields[
+        vol.Required(
+            CONF_NOTIFY_SEND_TEST,
+            default=False,
+        )
+    ] = bool
+    fields[
+        vol.Required(
+            CONF_NOTIFY_LANGUAGE,
+            default=defaults.get(CONF_NOTIFY_LANGUAGE, "auto"),
+        )
+    ] = SelectSelector(
+        SelectSelectorConfig(options=_notify_language_options())
     )
+    return vol.Schema(fields)
 
 
 def _all_defaults(entry: ConfigEntry | None) -> dict[str, Any]:
@@ -555,6 +582,7 @@ def _all_defaults(entry: ConfigEntry | None) -> dict[str, Any]:
         (CONF_NOTIFY_ENABLED, False),
         (CONF_NOTIFY_CHANNEL, NOTIFY_CHANNEL_NONE),
         (CONF_NOTIFY_LANGUAGE, "auto"),
+        (CONF_NOTIFY_CLICK_PATH, ""),
         (CONF_NOTIFY_TELEGRAM, ""),
         (CONF_NOTIFY_MOBILE_APP, ""),
     )
@@ -1139,6 +1167,15 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
             language = str(
                 user_input.get(CONF_NOTIFY_LANGUAGE, "auto") or "auto"
             )
+            # Шлях вкладки є тільки у формі каналу застосунку;
+            # для Telegram збережене значення не чіпаємо.
+            if CONF_NOTIFY_CLICK_PATH in user_input:
+                self._data[CONF_NOTIFY_CLICK_PATH] = _normalize_click_path(
+                    user_input.get(CONF_NOTIFY_CLICK_PATH)
+                )
+            click_path = str(
+                self._data.get(CONF_NOTIFY_CLICK_PATH, "") or ""
+            )
             # Значення форми — в _data одразу: при помилці тесту
             # форма показується знову з ними, а не зі старими.
             # Зберігається все тільки після успішного тесту
@@ -1155,7 +1192,7 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
             if user_input.get(CONF_NOTIFY_SEND_TEST):
                 try:
                     await async_send_test_notification(
-                        self.hass, service, language
+                        self.hass, service, language, click_path
                     )
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.warning(
@@ -1200,6 +1237,7 @@ class HaPowerOutageClockOptionsFlow(_FlowSteps, OptionsFlow):
                 CONF_NOTIFY_ENABLED,
                 CONF_NOTIFY_CHANNEL,
                 CONF_NOTIFY_LANGUAGE,
+                CONF_NOTIFY_CLICK_PATH,
                 CONF_NOTIFY_TELEGRAM,
                 CONF_NOTIFY_MOBILE_APP,
             )

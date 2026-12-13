@@ -32,6 +32,7 @@ from .const import (
     CONF_CUSTOM_FORMAT,
     CONF_CUSTOM_URL,
     CONF_GROUP,
+    CONF_NOTIFY_CLICK_PATH,
     CONF_NOTIFY_ENABLED,
     CONF_NOTIFY_LANGUAGE,
     CONF_NOTIFY_MOBILE_APP,
@@ -194,13 +195,33 @@ def test_notify_message(language: str) -> str:
     return "Тестове сповіщення: годинник відключень працює."
 
 
+def notify_call_data(service: str, message: str, click_path: str) -> dict:
+    """Дані виклику служби notify.* для сповіщення.
+
+    Для застосунку і непорожнього шляху вкладки — data з url
+    (iOS) і clickAction (Android): натискання на сповіщення
+    відкриває цю вкладку замість головної сторінки.
+    Telegram такого не вміє — йому тільки текст.
+    """
+    data: dict[str, Any] = {"message": message}
+    path = str(click_path or "").strip()
+    if path and service.startswith("notify.mobile_app_"):
+        data["data"] = {"url": path, "clickAction": path}
+    return data
+
+
 async def async_send_test_notification(
-    hass: HomeAssistant, service: str, language_setting: str
+    hass: HomeAssistant,
+    service: str,
+    language_setting: str,
+    click_path: str = "",
 ) -> None:
     """Надіслати тестове сповіщення через службу notify.*.
 
     service — повне ім'я («notify.telegram»); language_setting —
-    значення поля мови з форми («auto»/«uk»/«en»).
+    значення поля мови з форми («auto»/«uk»/«en»); click_path —
+    шлях вкладки з годинником (тільки застосунок), щоб тест
+    теж відкривав її при натисканні.
     Помилка служби (немає служби, не надіслалося) — винятком
     назовні, щоб форма показала помилку і не збереглася.
     """
@@ -211,7 +232,10 @@ async def async_send_test_notification(
     # blocking=True: помилка служби має дійти сюди винятком,
     # інакше тест мовчки «пройде», а помилка лише запишеться в лог.
     await hass.services.async_call(
-        domain, name, {"message": message}, blocking=True
+        domain,
+        name,
+        notify_call_data(service, message, click_path),
+        blocking=True,
     )
 
 
@@ -382,6 +406,9 @@ class HaPowerOutageClockCoordinator(DataUpdateCoordinator[dict]):
             return
         attempted = False
         failed = False
+        click_path = str(
+            get_config_value(self.entry, CONF_NOTIFY_CLICK_PATH, "") or ""
+        )
         for key in (CONF_NOTIFY_TELEGRAM, CONF_NOTIFY_MOBILE_APP):
             service = str(
                 get_config_value(self.entry, key, "") or ""
@@ -392,7 +419,10 @@ class HaPowerOutageClockCoordinator(DataUpdateCoordinator[dict]):
             attempted = True
             try:
                 await self.hass.services.async_call(
-                    domain, name, {"message": message}, blocking=False
+                    domain,
+                    name,
+                    notify_call_data(service, message, click_path),
+                    blocking=False,
                 )
             except Exception as err:  # noqa: BLE001
                 failed = True

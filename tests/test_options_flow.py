@@ -27,6 +27,7 @@ from custom_components.ha_power_outage_clock.const import (
     CONF_CUSTOM_URL,
     CONF_GROUP,
     CONF_NOTIFY_CHANNEL,
+    CONF_NOTIFY_CLICK_PATH,
     CONF_NOTIFY_ENABLED,
     CONF_NOTIFY_LANGUAGE,
     CONF_NOTIFY_MOBILE_APP,
@@ -184,15 +185,33 @@ async def test_options_flow_notify_branch_preserves_schedule(
 async def test_notify_service_schema_field_order(
     hass: HomeAssistant, enable_custom_integrations
 ):
-    """Крок служби: служба, тест, мова — мова внизу.
+    """Крок служби: служба, шлях вкладки, тест, мова — мова внизу.
 
     Служба — Required: порожнього варіанта «Не надсилати»
     тут нема (вимкнути — це канал «Без сповіщень»), усі
     значення непорожні, тому пастка з v0.3.10 не діє.
+    Шлях вкладки — тільки для каналу застосунку і Optional:
+    порожнє значення (головна сторінка) має відправлятися.
     """
     hass.services.async_register("notify", "mobile_app_test", lambda call: None)
+    hass.services.async_register("notify", "telegram", lambda call: None)
     schema = _notify_service_schema(
         hass, NOTIFY_CHANNEL_MOBILE_APP, {"notify_language": "auto"}
+    )
+    keys = [key.schema for key in schema.schema]
+    assert keys == [
+        CONF_NOTIFY_SERVICE,
+        CONF_NOTIFY_CLICK_PATH,
+        CONF_NOTIFY_SEND_TEST,
+        CONF_NOTIFY_LANGUAGE,
+    ]
+    markers = {key.schema: key for key in schema.schema}
+    assert isinstance(markers[CONF_NOTIFY_SERVICE], vol.Required)
+    assert isinstance(markers[CONF_NOTIFY_CLICK_PATH], vol.Optional)
+    assert isinstance(markers[CONF_NOTIFY_LANGUAGE], vol.Required)
+
+    schema = _notify_service_schema(
+        hass, NOTIFY_CHANNEL_TELEGRAM, {"notify_language": "auto"}
     )
     keys = [key.schema for key in schema.schema]
     assert keys == [
@@ -200,9 +219,6 @@ async def test_notify_service_schema_field_order(
         CONF_NOTIFY_SEND_TEST,
         CONF_NOTIFY_LANGUAGE,
     ]
-    markers = {key.schema: key for key in schema.schema}
-    assert isinstance(markers[CONF_NOTIFY_SERVICE], vol.Required)
-    assert isinstance(markers[CONF_NOTIFY_LANGUAGE], vol.Required)
 
 
 async def test_notify_channel_no_service_error(
@@ -307,8 +323,57 @@ async def test_notify_test_message_sent(
     assert calls[0]["message"] == (
         "Тестове сповіщення: годинник відключень працює."
     )
+    assert "data" not in calls[0]
     assert entry.options[CONF_NOTIFY_ENABLED] is True
     assert entry.options[CONF_NOTIFY_MOBILE_APP] == "notify.mobile_app_test"
+    assert entry.options[CONF_NOTIFY_CLICK_PATH] == ""
+
+
+async def test_notify_click_path(
+    hass: HomeAssistant, enable_custom_integrations, aioclient_mock
+):
+    """Шлях вкладки: зберігається з «/» на початку, тестове
+    сповіщення несе url/clickAction — натискання відкриє
+    вкладку з годинником замість головної сторінки."""
+    text = (Path(__file__).parent / "samples" / "gpv-vinnytsia.json").read_text(encoding="utf-8")
+    aioclient_mock.get(VINNYTSIA_URL, text=text)
+
+    calls: list[dict] = []
+
+    async def _fake_notify(call):
+        calls.append(dict(call.data))
+
+    hass.services.async_register(
+        "notify", "mobile_app_test", _fake_notify
+    )
+
+    entry = MockConfigEntry(domain=DOMAIN, data=_entry_data())
+    entry.add_to_hass(hass)
+    await _setup_entry(hass, entry)
+
+    result = await _open_notify_service(
+        hass, entry, NOTIFY_CHANNEL_MOBILE_APP
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_NOTIFY_SERVICE: "notify.mobile_app_test",
+            CONF_NOTIFY_CLICK_PATH: "my-ecoflow-river-2-pro",
+            CONF_NOTIFY_SEND_TEST: True,
+            CONF_NOTIFY_LANGUAGE: "uk",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    assert entry.options[CONF_NOTIFY_CLICK_PATH] == (
+        "/my-ecoflow-river-2-pro"
+    )
+    assert len(calls) == 1
+    assert calls[0]["data"] == {
+        "url": "/my-ecoflow-river-2-pro",
+        "clickAction": "/my-ecoflow-river-2-pro",
+    }
 
 
 async def test_notify_test_failed_service(

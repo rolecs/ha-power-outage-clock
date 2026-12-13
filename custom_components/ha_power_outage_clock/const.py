@@ -48,6 +48,11 @@ NOTIFY_LANG_AUTO = "auto"
 NOTIFY_LANG_UK = "uk"
 NOTIFY_LANG_EN = "en"
 
+# Шлях вкладки з годинником (options flow, канал застосунку):
+# натискання на сповіщення відкриває її замість головної
+# сторінки, наприклад «/lovelace/0». Порожньо — головна.
+CONF_NOTIFY_CLICK_PATH = "notify_click_path"
+
 # Режим вибору групи для Yasno-областей: вручну або за адресою.
 CONF_MODE = "mode"
 MODE_GROUP = "group"

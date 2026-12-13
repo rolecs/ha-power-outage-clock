@@ -246,10 +246,12 @@
         "description": "Pick the service to send notifications through.",
         "data": {
           "notify_service": "Service",
+          "notify_click_path": "View to open on tap",
           "notify_send_test": "Send a test notification",
           "notify_language": "Notification language"
         },
         "data_description": {
+          "notify_click_path": "Path of the view with the clock, e.g. /lovelace/0. Tapping the notification opens it instead of the home page. Empty — home page.",
           "notify_language": "“Auto” follows the Home Assistant interface language."
         }
       }
