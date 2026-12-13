@@ -215,6 +215,23 @@ async def async_send_test_notification(
     )
 
 
+# Слова статусів у тексті сповіщень. У даних (diff/appeared)
+# статуси лишаються кодами — це дані для автоматизацій;
+# переклад робиться тільки при формуванні тексту.
+_NOTIFY_STATUS_WORDS = {
+    NOTIFY_LANG_UK: {
+        "available": "є світло",
+        "confirmed_disconnection": "відключення",
+        "possible_disconnection": "можливе відключення",
+    },
+    NOTIFY_LANG_EN: {
+        "available": "power on",
+        "confirmed_disconnection": "outage",
+        "possible_disconnection": "possible outage",
+    },
+}
+
+
 def format_notify_message(
     diff: list[dict], appeared: list[dict], language: str = NOTIFY_LANG_UK
 ) -> str:
@@ -222,10 +239,13 @@ def format_notify_message(
 
     «Зміни розкладу (label): період: старе → нове, ...» і
     «Зʼявився графік на завтра (label): відключення ...».
+    Статуси — словами («є світло», «відключення»,
+    «можливе відключення»), а не кодами: заголовок був
+    українською, а статуси лишалися англійськими кодами.
     Апостроф у «Зʼявився» — U+02BC, як у блюпринті.
-    Англійська версія — ті самі дані, інші заголовки.
     """
     lang = language if language in (NOTIFY_LANG_UK, NOTIFY_LANG_EN) else NOTIFY_LANG_UK
+    words = _NOTIFY_STATUS_WORDS[lang]
     if lang == NOTIFY_LANG_EN:
         changed_head = "Schedule changes"
         appeared_head = "Tomorrow's schedule is out"
@@ -237,7 +257,8 @@ def format_notify_message(
     lines: list[str] = []
     for group in diff or []:
         parts = [
-            f"{ch['period']}: {ch['old']} → {ch['new']}"
+            f"{ch['period']}: {words.get(ch['old'], ch['old'])} → "
+            f"{words.get(ch['new'], ch['new'])}"
             for ch in group.get("changes", [])
         ]
         if parts:

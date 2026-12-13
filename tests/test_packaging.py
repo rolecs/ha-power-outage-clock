@@ -138,8 +138,8 @@ def main():
     const_text = (comp / "const.py").read_text(encoding="utf-8")
     check("const: MAX_CLOCKS = 10", "MAX_CLOCKS = 10" in const_text)
     check(
-        "manifest: версія 0.3.12",
-        manifest.get("version") == "0.3.12",
+        "manifest: версія 0.3.13",
+        manifest.get("version") == "0.3.13",
         str(manifest.get("version")),
     )
 

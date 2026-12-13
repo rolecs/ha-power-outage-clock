@@ -63,11 +63,12 @@ condition:
 action:
   - variables:
       message_text: |
+        {%- set status_words = {'available': 'є світло', 'confirmed_disconnection': 'відключення', 'possible_disconnection': 'можливе відключення'} -%}
         {%- set lines = [] -%}
         {%- for group in diff_attr -%}
           {%- set parts = [] -%}
           {%- for ch in group.changes -%}
-            {%- set _ = parts.append(ch.period ~ ': ' ~ ch.old ~ ' → ' ~ ch.new) -%}
+            {%- set _ = parts.append(ch.period ~ ': ' ~ status_words.get(ch.old, ch.old) ~ ' → ' ~ status_words.get(ch.new, ch.new)) -%}
           {%- endfor -%}
           {%- set _ = lines.append('Зміни розкладу (' ~ group.label ~ '): ' ~ parts | join(', ')) -%}
         {%- endfor -%}

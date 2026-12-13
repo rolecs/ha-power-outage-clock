@@ -54,21 +54,42 @@ def test_format_notify_message():
         }
     ]
     assert format_notify_message(diff, appeared) == (
-        "Зміни розкладу (ср 02.12): 12:00–13:30: available → "
-        "confirmed_disconnection\n"
+        "Зміни розкладу (ср 02.12): 12:00–13:30: є світло → "
+        "відключення\n"
         "З\u02bcявився графік на завтра (чт 03.12): "
         "відключення 06:00–08:00"
     )
     assert format_notify_message([], []) == ""
     assert format_notify_message(diff, []) == (
-        "Зміни розкладу (ср 02.12): 12:00–13:30: available → "
-        "confirmed_disconnection"
+        "Зміни розкладу (ср 02.12): 12:00–13:30: є світло → "
+        "відключення"
     )
     assert format_notify_message(diff, appeared, "en") == (
-        "Schedule changes (ср 02.12): 12:00–13:30: available → "
-        "confirmed_disconnection\n"
+        "Schedule changes (ср 02.12): 12:00–13:30: power on → "
+        "outage\n"
         "Tomorrow's schedule is out (чт 03.12): "
         "outages 06:00–08:00"
+    )
+    # Статуси — словами, а не кодами: третій статус теж.
+    diff_possible = [
+        {
+            "label": "ср 02.12",
+            "changes": [
+                {
+                    "period": "14:00–15:00",
+                    "old": "possible_disconnection",
+                    "new": "available",
+                }
+            ],
+        }
+    ]
+    assert format_notify_message(diff_possible, []) == (
+        "Зміни розкладу (ср 02.12): 14:00–15:00: "
+        "можливе відключення → є світло"
+    )
+    assert format_notify_message(diff_possible, [], "en") == (
+        "Schedule changes (ср 02.12): 14:00–15:00: "
+        "possible outage → power on"
     )
     assert format_notify_message(diff, appeared, "de") == format_notify_message(
         diff, appeared
